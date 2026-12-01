@@ -155,3 +155,12 @@ v1.15.0 已完成生产备份、隔离恢复演练、预发布和正式发布；
 - 首页/中文入口均为 v1.18.0，线上 HTML/JS/CSS 与仓库哈希一致；健康检查正常，error log 新增 0 行。
 - 发布前后均为 477 学生、2361 成绩、732 未交、1194 条投递记录；未发送真实通知、未修改业务数据。
 - 生产已登录七页全链路、真实 Safari 和外部链路保持 `NOT_RUN`。证据见 [`evidence/production-v1.18.0.md`](evidence/production-v1.18.0.md)。
+
+## 17. v1.19.0 生产发布
+
+- PR [#1](https://github.com/vivaxiaozhe-maker/homework-accuracy/pull/1) 合并 `codex/admin-page-visuals`，统一数据看板、账号管理、教务管理和操作记录视觉与窄屏适配。
+- 合并提交 `f3e7c01`；最终 main 全量 1,278 项自动断言、112 项证据台账和分页边界夹具通过。
+- 生产备份完成，仅发布前端，后端未重启、无 schema 变更。
+- 首页/中文入口均为 v1.19.0，线上 HTML/JS/CSS 与仓库哈希一致；健康检查正常，error log 新增 0 行。
+- 发布前后均为 477 学生、2361 成绩、732 未交、1194 条投递记录；未发送真实通知、未修改业务数据。
+- 生产已登录四页 Safari 和外部链路保持 `NOT_RUN`。证据见 [`evidence/production-v1.19.0.md`](evidence/production-v1.19.0.md)。
