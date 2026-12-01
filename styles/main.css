@@ -61,10 +61,13 @@ main{flex:1;min-width:0;max-width:none;padding:16px 24px 72px;margin:0}
   top:0;left:15%;width:min(70%,960px);height:100%;
   background:url("../assets/header-pages.svg") center top/100% auto no-repeat;
 }
-.tb-left{display:flex;align-items:center;gap:10px;min-width:0}
+.tb-left{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
 .tb-book{display:block;width:30px;height:26px;flex-shrink:0}
 .topbar h1{font-size:21px;line-height:1.25;font-weight:650;white-space:nowrap}
 .tb-date{font-size:12px;color:var(--ink2);white-space:nowrap}
+.today-sync:not([hidden]){display:flex;align-items:center;gap:8px}
+.today-sync{font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.today-sync .btn.sm{min-height:32px;padding:4px 9px;font-size:12px}
 /* 有限工作高度下隐藏温暖短句但保留 DOM；暖金竖线样式契约保留 */
 .motto{
   display:none;position:absolute;right:28%;top:38%;margin:0;padding-left:16px;max-width:280px;
@@ -168,6 +171,27 @@ main{flex:1;min-width:0;max-width:none;padding:16px 24px 72px;margin:0}
 .today-pager .btn{min-height:36px;padding:6px 11px}
 .today-pager .btn:disabled{opacity:.45;cursor:not-allowed}
 .today-empty{padding:22px 12px;text-align:center;color:var(--ink2);font-size:13px;background:var(--mint-xl);border-radius:10px;margin-bottom:10px}
+main:has(> #pane-today.active) > .backup-tip{padding:5px 12px;margin-bottom:10px}
+.today-overview{margin-bottom:12px}
+.today-overview .quick-grid{gap:0;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.today-overview .quick{display:flex;align-items:center;gap:12px;min-width:0;padding:10px 14px;background:transparent;border:0;border-radius:0;text-align:left}
+.today-overview .quick + .quick{border-inline-start:1px solid var(--line)}
+.today-overview .quick .num{font-size:23px;line-height:1.1;flex-shrink:0;font-variant-numeric:tabular-nums}
+.today-overview .quick .lbl{line-height:1.35;margin-top:0}
+.today-tasks-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.today-tasks-heading h2{margin-bottom:0}
+.today-approval-count{color:var(--ink2);font-size:12px}
+.today-approval-count.has-pending{color:var(--red);font-weight:600}
+.today-approval-list{border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:12px}
+.today-approval-list h3{margin-top:0}
+.today-tasks .today-grp{border:0;border-radius:0;margin-bottom:0;overflow:visible}
+.today-tasks .today-grp-head{min-height:0;padding:0 0 8px}
+.today-tasks .today-grp-body{padding:0}
+.today-tasks .today-owner-summary{padding:8px;margin-bottom:8px}
+.today-tasks .today-owner-summary-title{margin-bottom:6px}
+.today-tasks .today-filter-summary{flex:0 1 auto}
+.today-record-btn{color:var(--mint-d)}
+.today-seg:focus-visible{outline:2px solid var(--mint-d);outline-offset:2px}
 .done-filter{padding-top:4px}
 .done-pager{margin-top:10px}
 /* 快捷统计 */
@@ -177,6 +201,7 @@ main{flex:1;min-width:0;max-width:none;padding:16px 24px 72px;margin:0}
 }
 .quick .num{font-size:24px;font-weight:700;color:var(--mint-d)}
 .quick .lbl{font-size:12px;color:var(--ink2);margin-top:2px}
+.quick-note{display:block;font-size:11px}
 /* 表单 */
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .field{display:flex;flex-direction:column;gap:6px}
@@ -294,6 +319,10 @@ main{flex:1;min-width:0;max-width:none;padding:16px 24px 72px;margin:0}
 .stu-ta-select-label select{min-height:40px;max-width:280px;flex:1;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;background:#FDFCF8;color:var(--ink);font-family:inherit;font-size:13px}
 .stu-split{display:grid;grid-template-columns:286px minmax(0,1fr);gap:16px;align-items:start}
 #stu-rows,#stu-workspace{min-width:0}
+#stu-workspace,.stu-row{scroll-margin-top:calc(var(--stu-filter-height, 0px) + 10px)}
+#stu-workspace:focus-visible,.stu-row:focus-visible{outline:2px solid var(--mint-d);outline-offset:2px}
+.stu-workspace-nav{margin-bottom:8px}
+.stu-workspace-nav .btn.sm{min-height:34px;padding:5px 10px}
 .stu-row{
   display:flex;align-items:center;gap:10px;width:100%;min-height:72px;padding:10px 11px;margin-bottom:7px;
   border:1px solid var(--line);border-radius:10px;background:#FDFCF8;color:var(--ink);font-family:inherit;text-align:left;cursor:pointer;
@@ -668,6 +697,8 @@ main{flex:1;min-width:0;max-width:none;padding:16px 24px 72px;margin:0}
 /* ---------- 响应式 ---------- */
 @media (max-width:900px){
   .quick-grid{grid-template-columns:repeat(2,1fr)}
+  .today-overview .quick:nth-child(odd){border-inline-start:0}
+  .today-overview .quick:nth-child(n+3){border-top:1px solid var(--line)}
 }
 @media (max-width:768px){
   #sidebar{display:none}
@@ -677,6 +708,11 @@ main{flex:1;min-width:0;max-width:none;padding:16px 24px 72px;margin:0}
   .tb-book{width:28px;height:24px}
   .topbar h1{font-size:20px}
   .tb-date{font-size:11px}
+  .today-sync{flex-basis:100%;font-size:11px}
+  .today-sync .btn.sm{min-height:44px}
+  .today-overview .quick{padding:9px 10px;gap:8px}
+  .today-overview .quick .num{font-size:21px}
+  .stu-workspace-nav .btn.sm{min-height:44px}
   .form-grid{grid-template-columns:1fr}
   .subj-name{flex-basis:96px;font-size:12px}
   .subj-row{gap:8px}
@@ -850,6 +886,11 @@ main{flex:1;min-width:0;max-width:none;padding:16px 24px 72px;margin:0}
 .audit-detail{width:100%;color:var(--ink2);font-size:12px;line-height:1.5}
 @media (max-width:768px){
   .user-area{width:100%;margin-left:0;gap:8px}
+  .topbar:has(.today-sync:not([hidden])) .user-area{flex-wrap:nowrap;gap:6px}
+  .topbar:has(.today-sync:not([hidden])) .user-chip{min-width:0;padding-inline:9px}
+  .topbar:has(.today-sync:not([hidden])) #user-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .topbar:has(.today-sync:not([hidden])) .role-badge{flex-shrink:0}
+  .topbar:has(.today-sync:not([hidden])) .user-area .btn{flex-shrink:0;padding-inline:10px}
   .dash-alerts{grid-template-columns:1fr}
   .dash-ta-bar{flex-basis:100%}
   .topbar{gap:8px;flex-wrap:wrap;margin-bottom:12px;padding:12px 14px;min-height:0}

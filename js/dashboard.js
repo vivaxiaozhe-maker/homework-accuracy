@@ -140,7 +140,7 @@ function computeDash(){
   const ownersWithRecs = new Set(recs.map(r=>r.ownerId));
   return { recCnt:recs.length, avgAcc:avgAcc,
     todayRecs:recsOwner.filter(r=>r.date===t).length,
-    activeStu:students.filter(s=>!s.archived).length,
+    activeStu:countStudentGroups(students.filter(s=>!s.archived)),
     archivedStu:students.filter(s=>s.archived).length,
     missCnt:openMiss.length, overdueCnt:overdueSubs.length,
     taWithRecs:tas.filter(u=>ownersWithRecs.has(u.id)).length, taTotal:tas.length,
@@ -183,10 +183,10 @@ function renderDashboard(scope){
       '<div class="quick"><div class="num">' + d.archivedStu + '</div><div class="lbl">已归档学生</div></div>' +
       '<div class="quick"><div class="num">' + d.recCnt + '</div><div class="lbl">范围内录入次数</div></div>' +
       '<div class="quick"><div class="num">' + (d.avgAcc===null?'—':d.avgAcc+'%') + '</div><div class="lbl">范围内平均正确率</div></div>' +
-      '<div class="quick"><div class="num" style="color:' + (d.missCnt?'var(--red)':'var(--mint-d)') + '">' + d.missCnt + '</div><div class="lbl">未交次数</div></div>' +
-      '<div class="quick"><div class="num" style="color:' + (d.overdueCnt?'var(--red)':'var(--mint-d)') + '">' + d.overdueCnt + '</div><div class="lbl">逾期科目</div></div>' +
+      '<div class="quick"><div class="num" style="color:' + (d.missCnt?'var(--red)':'var(--mint-d)') + '">' + d.missCnt + '</div><div class="lbl">未补交总数</div></div>' +
+      '<div class="quick"><div class="num" style="color:' + (d.overdueCnt?'var(--red)':'var(--mint-d)') + '">' + d.overdueCnt + '</div><div class="lbl">逾期科目总数</div></div>' +
       '<div class="quick" style="cursor:pointer" onclick="openTaEntryModal()" title="点击查看助教录入明细"><div class="num">' + d.taWithRecs + '/' + d.taTotal + ' <span style="font-size:14px;color:var(--ink2)">›</span></div><div class="lbl">有录入助教/助教总数</div></div>' +
-      '<div class="quick"><div class="num">' + d.todayRecs + '</div><div class="lbl">今日已录入</div></div>';
+      '<div class="quick"><div class="num">' + d.todayRecs + '</div><div class="lbl">今日作业记录<span class="quick-note">按作业日期</span></div></div>';
     const overviewKey = [d.activeStu,d.archivedStu,d.recCnt,d.avgAcc,d.missCnt,d.overdueCnt,d.taWithRecs,d.taTotal,d.todayRecs].join('|');
     if(overviewKey !== dashOverviewKey) animateNums(document.getElementById('dash-overview'));  // 仅首次或指标变化时滚动
     dashOverviewKey = overviewKey;
@@ -433,16 +433,55 @@ function openTaEntryModal(){
 }
 
 /* ================= 初始化 ================= */
+let todayRefreshingUser = null;
+function renderTodayHeader(){
+  const now = new Date();
+  document.getElementById('today-str').textContent =
+    fmtDate(now) + ' · ' + ['周日','周一','周二','周三','周四','周五','周六'][now.getDay()];
+  const sync = document.getElementById('today-sync');
+  sync.hidden = !USE_API || !currentUser || isSalesView() || currentUser.mustChangePwd
+    || !document.getElementById('pane-today').classList.contains('active');
+  if(sync.hidden) return;
+  const stamp = stateSyncedAt;
+  let lastUpdated = '尚未同步';
+  if(stamp){
+    const day = fmtDate(stamp);
+    const time = String(stamp.getHours()).padStart(2,'0') + ':' + String(stamp.getMinutes()).padStart(2,'0');
+    lastUpdated = '数据更新于 ' + (day === fmtDate(now) ? time : day + ' ' + time);
+  }
+  document.getElementById('today-sync-time').textContent = lastUpdated;
+  const btn = document.getElementById('today-refresh');
+  btn.disabled = todayRefreshingUser === currentUser;
+  btn.textContent = btn.disabled ? '刷新中…' : '刷新';
+}
+async function refreshTodaySnapshot(){
+  const user = currentUser;
+  if(!USE_API || !user || user.role==='sales' || user.mustChangePwd || todayRefreshingUser===user) return;
+  todayRefreshingUser = user;
+  renderTodayHeader();
+  const ok = await resyncState();
+  if(todayRefreshingUser===user) todayRefreshingUser = null;
+  renderTodayHeader();
+  if(!ok && currentUser===user) toast('刷新失败，请重试');
+}
+function syncTodayAfterDateChange(){
+  if(document.visibilityState==='hidden' || !document.getElementById('pane-today').classList.contains('active')) return;
+  if(stateSyncedAt && fmtDate(stateSyncedAt)!==todayStr()) return refreshTodaySnapshot();
+}
+document.getElementById('today-refresh').addEventListener('click', refreshTodaySnapshot);
+document.addEventListener('visibilitychange', syncTodayAfterDateChange);
+window.addEventListener('focus', syncTodayAfterDateChange);
+
 function renderAll(){
   refreshView();
+  renderTodayHeader();
   renderBanners();
   renderToday();
   renderDoneZone();  // 已处理事项统一回溯区（内部按角色过滤）
   renderStats();
   renderAlumni();
-  // 计划修改审批区挂在「今日概览-今天要处理」卡片顶部，仅教务可见
-  document.getElementById('planreq-zone').style.display = isAdminView() ? '' : 'none';
-  if(isAdminView()){ renderAccounts(); renderPlanRequests(); }
+  if(isAdminView()) renderAccounts();
+  renderPlanRequests();    // 根据角色和待审批情况显示计划审批
   refreshUnbindRequests();  // 解绑审批区 + 红点合计（异步自取数自渲染；mock 恒空）
   refreshPushConfig();      // 微信自动推送开关卡（仅教务 + API 模式显示；内部含守卫）
   refreshHomeworkCycle();   // 全局作业周期（全角色读取；仅教务可改，内部含展示守卫）
@@ -451,8 +490,7 @@ function renderAll(){
   renderSubjectMgmt();  // 科目管理卡片（内部含教务守卫）
   renderPendingBadges();  // 待审批红点（仅教务显示）
 }
-document.getElementById('today-str').textContent =
-  todayStr() + ' · ' + ['周日','周一','周二','周三','周四','周五','周六'][new Date().getDay()];
+renderTodayHeader();
 
 window.__ready = (async function init(){
   USE_API = await detectApi();  // 同 origin 探测到后端（200 + JSON 服务标识）→ API 模式；否则 mock 演示模式
@@ -471,7 +509,7 @@ window.__ready = (async function init(){
       currentUser = u;
       if(u.role !== 'sales'){
         const s = await HttpApi.getState();
-        if(s.ok){ pool = s.state; }
+        if(s.ok) applyApiState(s.state);
       }
       await refreshUsersCache();
       await refreshSubjectTree();
