@@ -169,7 +169,11 @@ function renderDashboard(scope){
     sel.innerHTML = '<option value="all">全部助教</option>' +
       tas.map(u=>'<option value="' + esc(u.id) + '">' + esc(u.name) + (u.disabled ? '（已停用）' : '') + '</option>').join('');
     sel.value = dashOwner;
-    document.querySelectorAll('#dash-range .role-opt').forEach(b=>b.classList.toggle('active', parseInt(b.dataset.range,10)===dashRange));
+    document.querySelectorAll('#dash-range .role-opt').forEach(b=>{
+      const active = parseInt(b.dataset.range,10)===dashRange;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
     const current = document.getElementById('dash-current');
     if(current) current.textContent = '当前：' + (dashOwner==='all' ? '全部助教' : ownerName(dashOwner)) + ' · ' + (dashRange===0 ? '截至今天的全部历史' : '近 ' + dashRange + ' 天');
     const reset = document.getElementById('dash-owner-reset');
@@ -183,9 +187,10 @@ function renderDashboard(scope){
       '<div class="quick"><div class="num">' + d.archivedStu + '</div><div class="lbl">已归档学生</div></div>' +
       '<div class="quick"><div class="num">' + d.recCnt + '</div><div class="lbl">范围内录入次数</div></div>' +
       '<div class="quick"><div class="num">' + (d.avgAcc===null?'—':d.avgAcc+'%') + '</div><div class="lbl">范围内平均正确率</div></div>' +
-      '<div class="quick"><div class="num" style="color:' + (d.missCnt?'var(--red)':'var(--mint-d)') + '">' + d.missCnt + '</div><div class="lbl">未补交总数</div></div>' +
-      '<div class="quick"><div class="num" style="color:' + (d.overdueCnt?'var(--red)':'var(--mint-d)') + '">' + d.overdueCnt + '</div><div class="lbl">逾期科目总数</div></div>' +
-      '<div class="quick" style="cursor:pointer" onclick="openTaEntryModal()" title="点击查看助教录入明细"><div class="num">' + d.taWithRecs + '/' + d.taTotal + ' <span style="font-size:14px;color:var(--ink2)">›</span></div><div class="lbl">有录入助教/助教总数</div></div>' +
+      '<div class="quick"><div class="num' + (d.missCnt?' quick-attention':'') + '">' + d.missCnt + '</div><div class="lbl">未补交总数</div></div>' +
+      '<div class="quick"><div class="num' + (d.overdueCnt?' quick-attention':'') + '">' + d.overdueCnt + '</div><div class="lbl">逾期科目总数</div></div>' +
+      '<button type="button" class="quick quick-action" onclick="openTaEntryModal()" title="查看助教录入明细"><span class="num">' + d.taWithRecs + '/' + d.taTotal +
+      ' <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span><span class="lbl">有录入助教/助教总数</span></button>' +
       '<div class="quick"><div class="num">' + d.todayRecs + '</div><div class="lbl">今日作业记录<span class="quick-note">按作业日期</span></div></div>';
     const overviewKey = [d.activeStu,d.archivedStu,d.recCnt,d.avgAcc,d.missCnt,d.overdueCnt,d.taWithRecs,d.taTotal,d.todayRecs].join('|');
     if(overviewKey !== dashOverviewKey) animateNums(document.getElementById('dash-overview'));  // 仅首次或指标变化时滚动
@@ -218,7 +223,7 @@ function renderDashboard(scope){
     '<button type="button" class="dash-ta-row' + (dashOwner===x.user.id?' active':'') + '" data-ta-id="' + esc(x.user.id) + '"' +
     ' aria-pressed="' + (dashOwner===x.user.id?'true':'false') + '" onclick="dashDrillTa(\'' + esc(jsStr(x.user.id)) + '\')" title="点击下钻到该助教">' +
     '<span class="grow"><b>' + esc(x.user.name) + '</b>' +
-    (x.user.disabled ? ' <span class="tag red">已停用</span>' : '') +
+    (x.user.disabled ? ' <span class="tag">已停用</span>' : '') +
     (x.silent ? ' <span class="tag amber">沉默</span>' : '') +
     '<span class="hint" style="display:block;margin-top:2px">学生 ' + x.stuCnt + ' 人 · 最近作业日期 ' + (x.lastDate || '从未') + '</span>' +
     '<span class="hint" style="display:block;margin-top:2px">最近操作时间 ' + (x.lastActionAt ? x.lastActionAt.slice(0,16) : '无记录') + '</span>' +
@@ -249,7 +254,7 @@ function renderDashboard(scope){
   if(show('cats')) document.getElementById('dash-cats').innerHTML = d.cats.length ? d.cats.map(c=>
     '<div class="dash-cat-row"><span class="cat-name">' + esc(c.name) + '</span>' +
     '<span>记录 <b>' + c.cnt + '</b> 次</span>' +
-    '<span>平均正确率 <b style="color:' + (c.avg===null?'var(--ink2)':(c.avg>=85?'var(--mint-d)':(c.avg>=60?'#B9802A':'var(--red)'))) + '">' + (c.avg===null?'—（均无作业）':c.avg + '%') + '</b></span>' +
+    '<span>平均正确率 <b' + (c.avg===null ? '' : ' class="dash-score ' + accClass(c.avg) + '"') + '>' + (c.avg===null?'—（均无作业）':c.avg + '%') + '</b></span>' +
     '<span>涉及学生 <b>' + c.stuCnt + '</b> 人</span></div>').join('')
     : '<p class="hint">范围内暂无作业记录。</p>';
   if(show('subs')){
@@ -427,7 +432,7 @@ function openTaEntryModal(){
       return '<div class="acct-row"><div class="grow"><b>' + esc(x.user.name) + '</b> ' +
         (none ? '<span class="tag red">未录入</span>' : '<span class="tag mint">已录入 ' + x.recCnt + ' 次</span>') +
         (x.silent ? ' <span class="tag amber">≥7 天沉默</span>' : '') +
-        (x.user.disabled ? ' <span class="tag red">已停用</span>' : '') +
+        (x.user.disabled ? ' <span class="tag">已停用</span>' : '') +
         '<div class="hint" style="margin-top:2px">最近作业日期：' + (x.lastDate || '从未') + ' · 最近操作时间：' + (x.lastActionAt ? x.lastActionAt.slice(0,16) : '无记录') + '</div></div></div>';
     }).join('') || '<p class="hint">暂无助教账号。</p>';
   document.getElementById('ta-entry-modal').classList.add('show');

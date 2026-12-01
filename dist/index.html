@@ -43,7 +43,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>
       操作记录
     </button>
-    <div class="side-foot" id="side-foot">演示环境 · 数据暂存本机 · v1.18.0</div>
+    <div class="side-foot" id="side-foot">演示环境 · 数据暂存本机 · v1.19.0</div>
   </aside>
 
   <main>
@@ -110,26 +110,24 @@
     </section>
 
     <!-- 数据看板（仅教务可见） -->
-    <section id="pane-dashboard" class="tab-pane">
-      <div class="card" style="padding:14px 20px">
-        <div class="dash-filter">
-          <div class="role-seg" id="dash-range">
-            <button type="button" class="role-opt" data-range="7">近 7 天</button>
-            <button type="button" class="role-opt active" data-range="30">近 30 天</button>
-            <button type="button" class="role-opt" data-range="90">近 90 天</button>
-            <button type="button" class="role-opt" data-range="0">全部</button>
-          </div>
-          <select id="dash-owner"></select>
-          <span class="dash-current" id="dash-current">当前：全部助教</span>
-          <button type="button" class="btn ghost sm" id="dash-owner-reset" style="display:none" onclick="dashResetOwner()">返回全部助教</button>
+    <section id="pane-dashboard" class="tab-pane management-pane">
+      <div class="management-toolbar dash-filter">
+        <div class="role-seg" id="dash-range" role="group" aria-label="看板时间范围">
+          <button type="button" class="role-opt" data-range="7" aria-pressed="false">近 7 天</button>
+          <button type="button" class="role-opt active" data-range="30" aria-pressed="true">近 30 天</button>
+          <button type="button" class="role-opt" data-range="90" aria-pressed="false">近 90 天</button>
+          <button type="button" class="role-opt" data-range="0" aria-pressed="false">全部</button>
         </div>
+        <label class="management-select-label" for="dash-owner">负责助教 <select id="dash-owner"></select></label>
+        <span class="dash-current" id="dash-current">当前：全部助教</span>
+        <button type="button" class="btn ghost sm" id="dash-owner-reset" style="display:none" onclick="dashResetOwner()">返回全部助教</button>
       </div>
       <div class="card">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#3E9B7F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>全局概览</h2>
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>全局概览</h2>
         <div class="quick-grid" id="dash-overview"></div>
       </div>
       <div class="card">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#DE6B6B" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>预警名单</h2>
+        <h2 class="management-alert-title"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>预警名单</h2>
         <div class="dash-alerts">
           <div>
             <h3>低分学生（平均正确率 &lt;60%）</h3>
@@ -147,18 +145,18 @@
         <p class="hint">录入和正确率的区间统计按作业日期。逾期科目总数和沉睡学生反映当前状态。今日概览仅列出待处理的异常。</p>
       </div>
       <div class="card">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#3E9B7F" stroke-width="2" stroke-linecap="round"><path d="M3 21h18"/><path d="M6 21V10M11 21V4M16 21v-8M21 21v-4"/></svg>录入趋势（近 30 天）</h2>
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 21h18"/><path d="M6 21V10M11 21V4M16 21v-8M21 21v-4"/></svg>录入趋势（近 30 天）</h2>
         <div class="dash-trend" id="dash-trend"></div>
         <p class="hint">柱高 = 当天录入次数；柱色 = 当天平均正确率（绿 ≥85 / 黄 60-84 / 红 <60 / 灰 无数据）。</p>
       </div>
       <div class="card">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#3E9B7F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0116 0v1"/></svg>助教维度对比</h2>
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0116 0v1"/></svg>助教维度对比</h2>
         <div id="dash-ta-current" class="dash-ta-current" style="display:none"></div>
         <div id="dash-tas"></div>
         <p class="hint">点击某位助教可下钻概览、预警、趋势与学科；助教对比保留横向全集，点「返回全部助教」一步复位。</p>
       </div>
       <div class="card">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#3E9B7F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V4H6.5A2.5 2.5 0 004 6.5v13z"/></svg>学科维度</h2>
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V4H6.5A2.5 2.5 0 004 6.5v13z"/></svg>学科维度</h2>
         <div id="dash-cats"></div>
         <div class="chart-wrap" id="dash-subs"></div>
       </div>
@@ -215,10 +213,10 @@
     </section>
 
     <!-- 教务管理页（四卡结构，顺序见下） -->
-    <section id="pane-data" class="tab-pane">
+    <section id="pane-data" class="tab-pane management-pane">
       <!-- 通知设置（仅教务可见可改；默认全关；mock 演示环境隐藏） -->
       <div class="card" id="push-config-card" style="display:none">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#3E9B7F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>通知设置</h2>
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>通知设置</h2>
         <p class="hint" style="margin-top:0">开启后，对应内容保存成功时自动推送给已绑定家长的微信；未绑定家长的学生不推送。每 10 分钟最多推送设定次数（<b>全站同类通知共享额度</b>，按类型分别计数，超额自动推送将丢弃）。开关与频率即时生效；业务保存结果与微信发送结果分别反馈。</p>
         <div class="push-cfg-row"><span>作业成绩通知<small>（打卡录入/批改保存时）</small></span>
           <span class="push-max"><button class="push-max-btn" onclick="pushMaxStep('homework',-1)" aria-label="减少">−</button><span class="push-max-num" id="push-max-homework">3</span><span class="push-max-unit">次/10分钟</span><button class="push-max-btn" onclick="pushMaxStep('homework',1)" aria-label="增加">＋</button></span>
@@ -232,11 +230,11 @@
       </div>
       <!-- 通知投递结果（只读；仅教务 + API 模式；自 v1.16.1 起记录） -->
       <div class="card" id="push-delivery-card" style="display:none">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#3E9B7F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H5.2L4 17.2V4z"/><path d="M8 8h8M8 12h5"/></svg>通知投递结果</h2>
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H5.2L4 17.2V4z"/><path d="M8 8h8M8 12h5"/></svg>通知投递结果</h2>
         <p class="hint" style="margin-top:0">这里只记录升级后新产生的发送结果，历史通知无法回填。成绩保存与家长收到是两件事；未送达项可点「定位学生」后用现有推送按钮补推，不会自动重发。</p>
         <div class="push-delivery-filter">
           <label for="push-delivery-status">状态</label>
-          <select id="push-delivery-status" onchange="pushDeliveryStatusSet(this.value)">
+          <select aria-label="通知投递状态" id="push-delivery-status" onchange="pushDeliveryStatusSet(this.value)">
             <option value="all">全部结果</option>
             <option value="unbound">未绑定家长</option>
             <option value="rate_limited">限流未发</option>
@@ -253,7 +251,7 @@
       </div>
       <!-- 作业设置（仅教务可见可改；全系统共享） -->
       <div class="card" id="homework-cycle-card" style="display:none">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#3E9B7F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>作业设置</h2>
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>作业设置</h2>
         <p class="hint" style="margin-top:0">作业周期用于逾期判定：科目已开课且有欠账，超过设定天数没有成绩、未交登记或计划调整时进入「逾期」。修改后全系统即时生效。</p>
         <div class="form-grid">
           <div class="field"><label for="homework-cycle-days">作业周期天数（1～30 天）</label><input id="homework-cycle-days" type="number" min="1" max="30" step="1" value="14" inputmode="numeric"></div>
@@ -262,7 +260,7 @@
       </div>
       <!-- 科目设置（仅教务可见）：三级科目树维护，编辑草稿整体保存 -->
       <div class="card" id="subj-mgmt-card" style="display:none">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#3E9B7F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V4H6.5A2.5 2.5 0 004 6.5v13z"/><path d="M8 8h8M8 12h5"/></svg>科目设置</h2>
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V4H6.5A2.5 2.5 0 004 6.5v13z"/><path d="M8 8h8M8 12h5"/></svg>科目设置</h2>
         <p class="hint" style="margin-top:0">维护三级科目树（分类 → 系列 → 科目），保存后录入、统计、看板即时使用新树。删除仅移出菜单，历史作业数据保留。</p>
         <div id="subj-tree-editor"></div>
         <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">
@@ -271,14 +269,14 @@
         </div>
       </div>
       <div class="card">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#3E9B7F" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span id="backup-card-title">备份与恢复</span></h2>
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span id="backup-card-title">备份与恢复</span></h2>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn mint" id="btn-export">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>
             导出 JSON 备份
           </button>
           <button class="btn ghost" id="btn-import">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg>
             导入恢复
           </button>
           <input type="file" id="f-import" accept=".json,application/json" style="display:none">
@@ -288,43 +286,43 @@
       </div>
       <!-- 危险操作区（仅教务可见；红色边框独立卡片，不可恢复操作集中管理） -->
       <div class="card danger-card" id="data-clean-zone" style="display:none">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#DE6B6B" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>危险操作区</h2>
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>危险操作区</h2>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn ghost" id="btn-clear-sample">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
             清空示例数据
           </button>
           <button class="btn mint" id="btn-load-sample">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6 4 4 6-6"/><path d="M14 7h6v6"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6 4 4 6-6"/><path d="M14 7h6v6"/></svg>
             重新载入示例数据
           </button>
           <button class="btn danger" id="btn-clear-all">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/><path d="M10 11v6M14 11v6"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/><path d="M10 11v6M14 11v6"/></svg>
             清空全部数据
           </button>
         </div>
-        <p class="hint" style="color:var(--red)">不可恢复操作集中在此。「清空示例数据」只删除标记为示例的内容，不影响你自己录入的数据；「清空全部数据」会删除所有数据。所有清空操作都会二次确认。</p>
+        <p class="hint">不可恢复操作集中在此。「清空示例数据」只删除标记为示例的内容，不影响你自己录入的数据；「清空全部数据」会删除所有数据。所有清空操作都会二次确认。</p>
       </div>
     </section>
 
     <!-- 账号管理（仅教务可见） -->
-    <section id="pane-accounts" class="tab-pane">
+    <section id="pane-accounts" class="tab-pane management-pane">
       <div class="card">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#3E9B7F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0116 0v1"/></svg>账号列表</h2>
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0116 0v1"/></svg>账号列表</h2>
         <div id="accounts-list"></div>
       </div>
       <div class="card">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#3E9B7F" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>创建账号</h2>
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>创建账号</h2>
         <div class="form-grid">
-          <div class="field"><label>姓名</label><input id="ac-name" placeholder="如：王助教"></div>
-          <div class="field"><label>登录账号</label><input id="ac-username" placeholder="登录用账号，需唯一"></div>
-          <div class="field"><label>角色</label>
+          <div class="field"><label for="ac-name">姓名</label><input id="ac-name" placeholder="如：王助教"></div>
+          <div class="field"><label for="ac-username">登录账号</label><input id="ac-username" placeholder="登录用账号，需唯一"></div>
+          <div class="field"><label for="ac-role">角色</label>
             <select id="ac-role">
               <option value="ta">助教</option>
               <option value="sales">销售</option>
             </select>
           </div>
-          <div class="field"><label>初始密码（至少 6 位）</label><input id="ac-password" placeholder="首次登录后需修改"></div>
+          <div class="field"><label for="ac-password">初始密码（至少 6 位）</label><input id="ac-password" placeholder="首次登录后需修改"></div>
         </div>
         <p class="hint">新账号使用初始密码首次登录时会被要求修改密码。停用账号后其无法登录，但名下数据完整保留。</p>
         <div style="margin-top:12px"><button class="btn mint" id="btn-create-ta">创建账号</button></div>
@@ -332,14 +330,14 @@
     </section>
 
     <!-- 操作记录（助教/教务可见；销售无入口） -->
-    <section id="pane-audit" class="tab-pane">
-      <div class="card" style="padding:14px 20px">
+    <section id="pane-audit" class="tab-pane management-pane">
+      <div class="management-toolbar audit-filter">
         <div class="search-box">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-          <input id="audit-search" placeholder="按学生姓名、操作人或详情内容搜索">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <input id="audit-search" aria-label="搜索操作记录" placeholder="按学生姓名、操作人或详情内容搜索">
         </div>
-        <div class="dash-filter" style="margin-top:10px">
-          <select id="audit-type">
+        <div class="audit-filter-options">
+          <select id="audit-type" aria-label="操作类型">
             <option value="">全部类型</option>
             <option value="record">作业记录</option>
             <option value="missed">未交</option>
@@ -349,7 +347,7 @@
             <option value="auth">登录</option>
             <option value="data">数据</option>
           </select>
-          <select id="audit-range">
+          <select id="audit-range" aria-label="操作时间范围">
             <option value="1">今天</option>
             <option value="7">近 7 天</option>
             <option value="30" selected>近 30 天</option>
@@ -358,9 +356,9 @@
         </div>
       </div>
       <div class="card">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#3E9B7F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>操作记录<span style="flex:1"></span><span class="hint" id="audit-count" style="margin-top:0"></span></h2>
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>操作记录<span class="hint" id="audit-count"></span></h2>
         <div id="audit-list"></div>
-        <div id="audit-more" style="margin-top:10px"></div>
+        <div id="audit-more"></div>
       </div>
     </section>
   </main>
@@ -572,7 +570,7 @@
       助教 <b>ta1 / ta123456</b>（王助教）、<b>ta2 / ta123456</b>（李助教）<br>
       销售 <b>sales1 / sales123456</b>（张顾问）
     </div>
-    <div class="login-ver" id="login-ver">v1.18.0</div>
+    <div class="login-ver" id="login-ver">v1.19.0</div>
   </div>
 </div>
 
