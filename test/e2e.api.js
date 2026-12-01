@@ -24,11 +24,13 @@ function makeEl(id){
       contains(c){ return this._s.has(c); }
     },
     addEventListener(){}, removeEventListener(){},
-    appendChild(){}, click(){}, focus(){}, select(){}
+    appendChild(){}, click(){}, focus(){}, select(){},
+    getBoundingClientRect(){ return {top:200}; }
   };
 }
 const _els = {};
 const documentStub = {
+  addEventListener(){},
   getElementById(id){ return _els[id] || (_els[id] = makeEl(id)); },
   querySelectorAll(){ return []; },
   querySelector(){ return null; },
@@ -47,7 +49,7 @@ function makeStorage(){
   };
 }
 const alerts = [];
-const windowStub = { scrollTo(){}, print(){} };
+const windowStub = { innerHeight:800, scrollTo(){}, print(){}, addEventListener(){} };
 
 let pass = 0, fail = 0;
 function ok(cond, name){
@@ -94,7 +96,7 @@ function ok(cond, name){
 
   /* ---- 模式探测 ---- */
   ok(wb.USE_API === true, '探测到 /api/health → 进入 API 模式');
-  ok(documentStub.getElementById('side-foot').textContent === '学情跟踪平台 · 内部系统 · v1.16.9', 'API 模式侧栏脚注为「内部系统」文案并带版本号');
+  ok(documentStub.getElementById('side-foot').textContent === '学情跟踪平台 · 内部系统 · v1.16.10', 'API 模式侧栏脚注为「内部系统」文案并带版本号');
   ok(documentStub.getElementById('login-demo').style.display === 'none', 'API 模式隐藏演示账号提示');
   ok(documentStub.getElementById('login-screen').style.display === 'flex', '未登录显示登录页');
 
@@ -670,7 +672,23 @@ function ok(cond, name){
   const missDate = _d(-1), snoozeDay = _d(0);  // 未交=昨天、稍后至今天：动态日期，避免硬编码日期随时间过期
   const alertMiss = await wb.HttpApi.addMissed({ studentId: sid, date: missDate, subject: subj });
   ok(alertMiss.ok, '造一条未交记录（预警测试用）');
-  await wb.resyncState();
+  vm.runInContext("document.getElementById('pane-today').classList.add('active');todayCatGo('miss');todaySearchSet('miss','AP');stateSyncedAt = new Date(offsetDay(-1) + 'T09:00:00')", ctx);
+  const hadNewRow = wb.pool.missed.some(m=>m.id===alertMiss.missed.id);
+  await vm.runInContext('syncTodayAfterDateChange()',ctx);
+  ok(!hadNewRow && wb.pool.missed.some(m=>m.id===alertMiss.missed.id)
+    && vm.runInContext('fmtDate(stateSyncedAt) === todayStr() && todayQuery.miss === "AP"',ctx)
+    && documentStub.getElementById('today-str').textContent.startsWith(snoozeDay),
+    '跨日回到首页重新读取待办并保留科目搜索');
+  const syncedLabel = documentStub.getElementById('today-sync-time').textContent;
+  const realGetState = wb.HttpApi.getState;
+  wb.HttpApi.getState = async ()=>({ok:false});
+  await vm.runInContext('refreshTodaySnapshot()',ctx);
+  wb.HttpApi.getState = realGetState;
+  ok(documentStub.getElementById('today-sync-time').textContent===syncedLabel
+    && documentStub.getElementById('today-refresh').disabled===false
+    && wb.pool.missed.some(m=>m.id===alertMiss.missed.id),
+    '首页刷新失败保留上次成功时间、待办和重试入口');
+  vm.runInContext("todayClearFilters('miss');document.getElementById('pane-today').classList.remove('active')",ctx);
   // 前端分组渲染：未交进入「未交（宽限内）」组
   ok(documentStub.getElementById('today-list').innerHTML.indexOf('today-grp-miss') !== -1
     && documentStub.getElementById('today-list').innerHTML.indexOf(missDate) !== -1, '未交进入分组待办渲染');

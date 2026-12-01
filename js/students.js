@@ -7,9 +7,11 @@
    未交行的完成路径 = 去补录（现有补录流），删除未交保留；归档学生不进任何分组。
    教务视角：未交只读（无补录/删除），但允许稍后处理/完成（管理职责）。 */
 let todayExpandKey = null;
+let todayCategoryChosen = false;
 let todayTaFilter = {};
 let todayQuery = {}, todayPage = {}, todayPageSize = {};
 let todayActionPending = {}, todayShelveDraft = {};
+let todayRecordReturn = null;
 function pagedRows(rows, page, pageSize){
   const size = pageSize===50 ? 50 : 20;
   const pages = Math.max(1, Math.ceil(rows.length / size));
@@ -139,10 +141,41 @@ function alertShelve(missId){
   if(todayShelveDraft[missId] !== undefined) document.getElementById('cf-input').value = todayShelveDraft[missId];
 }
 function todayCatGo(key){
+  todayCategoryChosen = true;
   todayExpandKey = key;
   renderToday();
-  const el = document.getElementById('today-grp-' + key);
-  if(el && el.scrollIntoView) el.scrollIntoView({ block:'start', behavior:'smooth' });
+  document.getElementById('today-cat-' + key)?.focus({preventScroll:true});
+}
+function todayRecordButton(kind, ref, studentId, subject){
+  const id = 'today-record-' + kind + '-' + encodeURIComponent(ref);
+  return '<button type="button" class="btn ghost sm today-record-btn" id="' + esc(id) +
+    '" aria-label="查看记录，' + esc(stuName(studentId)) + '" onclick="openTodayRecord(\'' +
+    esc(jsStr(studentId)) + '\',\'' + esc(jsStr(subject || '')) + '\',this.id)">查看记录</button>';
+}
+function openTodayRecord(studentId, subject, buttonId){
+  if(!isAdminView()) return;
+  const students = activeStudents();
+  const student = students.find(s=>s.id===studentId);
+  if(!student){ toast('该学生已不在现有学生名单中'); return; }
+  const rep = students.find(s=>studentGroupKey(s)===studentGroupKey(student));
+  const origin = {buttonId:buttonId, scrollY:window.scrollY};
+  switchTab('stats', 0);
+  todayRecordReturn = origin;
+  // 此档案来自今日待办，使用对应的返回入口。
+  dashReturnContext = null;
+  pushDeliveryReturnContext = null;
+  document.getElementById('dash-return-btn').style.display = 'none';
+  document.getElementById('push-return-stats').style.display = 'none';
+  stuQuery = student.name.trim();
+  stuTaFilter = student.ownerId || 'all';
+  document.getElementById('stu-search').value = stuQuery;
+  selectStudentWorkspace(rep.id, subject);
+}
+function returnToTodayRecord(){
+  const origin = todayRecordReturn;
+  if(!origin) return;
+  switchTab('today', origin.scrollY);
+  document.getElementById(origin.buttonId)?.focus({preventScroll:true});
 }
 function renderToday(){
   const list = document.getElementById('today-list');
@@ -199,7 +232,7 @@ function renderToday(){
     snoozeBadgeHtml(amap, 'miss', m.id) +
     '<div style="font-size:13px;color:var(--ink2)">未交日期 ' + m.date + '</div></div>' +
     // 未交行的完成路径 = 去补录（现有补录流）；教务只读不显示
-    (admin ? '' :
+    (admin ? todayRecordButton('miss', m.id, m.studentId, m.subject) :
       '<button class="btn mint sm" onclick="resolveMissed(\'' + esc(jsStr(m.id)) + '\')" title="跳转到该生该科目的打卡面板补录这次作业；填写并保存后，该条未交才算补交完成">去补录</button>' +
       '<button class="btn ghost sm" onclick="removeMissed(\'' + esc(jsStr(m.id)) + '\')" title="删除该未交记录">删除</button>') +
     '<button class="btn ghost sm" onclick="alertSnooze(\'miss\',\'' + esc(jsStr(m.id)) + '\')" title="今天不再提醒，明天恢复显示（不解决问题，只是暂缓）">稍后处理</button>' +
@@ -217,7 +250,7 @@ function renderToday(){
       (admin ? '<span class="tag sample">归属 ' + esc(ownerName(r.ownerId)) + '</span>' : '') +
       snoozeBadgeHtml(amap, 'lowAcc', x.refKey) +
       '<div style="font-size:13px;color:var(--ink2)">' + r.date + ' 作业，错题 ' + (r.total-r.correct) + ' 道，建议安排订正</div></div>' +
-      (admin ? '' : '<button class="btn mint sm" onclick="gotoCorrect(\'' + esc(jsStr(r.studentId)) + '\')">录入订正</button>') +
+      (admin ? todayRecordButton('lowAcc', x.refKey, r.studentId, r.subject) : '<button class="btn mint sm" onclick="gotoCorrect(\'' + esc(jsStr(r.studentId)) + '\')">录入订正</button>') +
       '<button class="btn ghost sm" onclick="alertSnooze(\'lowAcc\',\'' + esc(jsStr(x.refKey)) + '\')">稍后处理</button>' +
       '<button class="btn ghost sm" onclick="alertDone(\'lowAcc\',\'' + esc(jsStr(x.refKey)) + '\')">完成</button>' +
       '</div>';
@@ -231,7 +264,7 @@ function renderToday(){
     (admin ? '<span class="tag sample">归属 ' + esc(ownerName(x.st.ownerId)) + '</span>' : '') +
     snoozeBadgeHtml(amap, 'planStall', x.refKey) +
     '<div style="font-size:13px;color:var(--ink2)">「' + esc(shortSubject(x.sub)) + '」欠 ' + x.owed + ' 次 · ' + x.days + ' 天没动静（应完成 ' + x.st.subjPlans[x.sub] + ' 次）</div></div>' +
-    (admin ? '' : '<button class="btn mint sm" onclick="gotoPlanEntry(\'' + esc(jsStr(x.st.id)) + '\',\'' + esc(jsStr(x.sub)) + '\')">去录入</button>') +
+    (admin ? todayRecordButton('overdue', x.refKey, x.st.id, x.sub) : '<button class="btn mint sm" onclick="gotoPlanEntry(\'' + esc(jsStr(x.st.id)) + '\',\'' + esc(jsStr(x.sub)) + '\')">去录入</button>') +
     '<button class="btn ghost sm" onclick="alertSnooze(\'planStall\',\'' + esc(jsStr(x.refKey)) + '\')">稍后处理</button>' +
     '<button class="btn ghost sm" onclick="alertDone(\'planStall\',\'' + esc(jsStr(x.refKey)) + '\')">完成</button>' +
     '</div>';
@@ -244,19 +277,25 @@ function renderToday(){
     { key:'lowAcc', label:'正确率偏低', sub:'近7天有低于60%的正常成绩，按学生×科目聚合', rows:lowRows, render:renderLowRow,
       ownerOf:x=>x.rec.ownerId, searchOf:x=>stuName(x.rec.studentId)+' '+(x.rec.subject||'')+' '+shortSubject(x.rec.subject||'未指定科目') }
   ];
-  const nonEmpty = groups.filter(g=>g.rows.length);
-  if(todayExpandKey===null || !nonEmpty.some(g=>g.key===todayExpandKey)) todayExpandKey = nonEmpty.length ? nonEmpty[0].key : null;
+  const firstPendingGroup = groups.find(g=>g.rows.length);
+  if(!todayCategoryChosen && !firstPendingGroup) todayExpandKey = null;
+  if(todayExpandKey===null && firstPendingGroup) todayExpandKey = firstPendingGroup.key;
   if(catsEl){
     catsEl.className = 'today-segments';
-    catsEl.innerHTML = groups.map(g=>'<button type="button" role="tab" id="today-cat-' + g.key + '" class="today-seg' +
-      (g.key===todayExpandKey?' active':'') + '" aria-selected="' + (g.key===todayExpandKey?'true':'false') + '" onclick="todayCatGo(\'' + g.key + '\')">' +
+    catsEl.innerHTML = groups.map((g,i)=>'<button type="button" role="tab" id="today-cat-' + g.key + '" class="today-seg' +
+      (g.key===todayExpandKey?' active':'') + '" aria-selected="' + (g.key===todayExpandKey?'true':'false') +
+      '" aria-controls="today-list" tabindex="' + (g.key===todayExpandKey || (todayExpandKey===null && i===0) ? '0' : '-1') +
+      '" onclick="todayCatGo(\'' + g.key + '\')">' +
       g.label + ' ' + g.rows.length + '</button>').join('');
   }
 
   let html = '';
   const active = groups.find(g=>g.key===todayExpandKey);
-  if(active){
-    const owner = todayTaFilter[active.key] || 'all';
+  if(active && !active.rows.length){
+    html = '<div class="today-grp" id="today-grp-' + active.key + '"><p class="today-empty" role="status">当前没有需要处理的「' +
+      active.label + '」事项。</p></div>';
+  } else if(active){
+    const owner = admin ? (todayTaFilter[active.key] || 'all') : 'all';
     const query = (todayQuery[active.key] || '').trim().toLowerCase();
     let rows = active.rows.slice();
     if(admin && owner!=='all') rows = rows.filter(r=>(active.ownerOf(r)||'')===owner);
@@ -281,18 +320,18 @@ function renderToday(){
           '" onclick="todayTaSet(\'' + active.key + '\',\'' + esc(jsStr(oid)) + '\')">' +
           '<span class="today-owner-name">' + (selected?'✓ ':'') + esc(name) + '</span><span class="today-owner-count">' + count + '</span></button>';
       };
-      ownerHtml = '<div class="today-owner-summary" role="group" aria-label="按助教查看"><div class="today-owner-summary-title">按助教查看 · 数量为当前类别待处理事项</div>' +
+      ownerHtml = '<div class="today-owner-summary" role="group" aria-label="按助教查看"><div class="today-owner-summary-title">按助教查看</div>' +
         '<div class="today-owner-stats">' + statBtn('all','全部',active.rows.length) + options.map(oid=>statBtn(oid,ownerName(oid),counts[oid]||0)).join('') + '</div></div>';
     }
     const filtered = pagedRows(rows,todayPage[active.key],todayPageSize[active.key]);
     todayPage[active.key] = filtered.page;
     todayPageSize[active.key] = filtered.pageSize;
     const hasConditions = owner!=='all' || !!query;
-    const summaryHtml = '<span class="today-filter-summary">本类别全部 <b>' + active.rows.length + '</b> 条' +
-      (owner!=='all' ? ' · 已选 <b>' + esc(ownerName(owner)) + '</b> <b>' + selectedCount + '</b> 条' : '') +
-      (query ? ' · 当前搜索匹配 <b>' + filtered.total + '</b> 条' : '') + '</span>';
-    const filterHtml = ownerHtml + '<div class="today-filter">' + summaryHtml +
-      '<input id="today-search-' + active.key + '" class="today-search" value="' + esc(todayQuery[active.key] || '') + '" placeholder="搜索学生或科目" aria-label="搜索学生或科目" oninput="todaySearchSet(\'' + active.key + '\',this.value)">' +
+    const summaryHtml = hasConditions ? '<span class="today-filter-summary">' +
+      (owner!=='all' ? '已选 <b>' + esc(ownerName(owner)) + '</b> <b>' + selectedCount + '</b> 条' : '') +
+      (query ? (owner!=='all' ? ' · ' : '') + '当前搜索匹配 <b>' + filtered.total + '</b> 条' : '') + '</span>' : '';
+    const filterHtml = ownerHtml + '<div class="today-filter">' +
+      '<input id="today-search-' + active.key + '" class="today-search" value="' + esc(todayQuery[active.key] || '') + '" placeholder="搜索学生或科目" aria-label="搜索学生或科目" oninput="todaySearchSet(\'' + active.key + '\',this.value)">' + summaryHtml +
       (hasConditions ? '<button type="button" class="btn ghost sm" onclick="todayClearFilters(\'' + active.key + '\')">清除条件</button>' : '') + '</div>';
     const pagerHtml = '<div class="today-pager"><span class="pager-meta" id="today-page-meta-' + active.key + '" aria-live="polite">第 ' + filtered.start + '–' + filtered.end + ' 条 / 共 ' + filtered.total + ' 条</span>' +
       '<label>每页 <select id="today-size-' + active.key + '" onchange="todayPageSizeSet(\'' + active.key + '\',this.value)">' +
@@ -301,8 +340,7 @@ function renderToday(){
       '<span class="pager-page">第 ' + filtered.page + ' / ' + filtered.pages + ' 页</span>' +
       '<button type="button" class="btn ghost sm" id="today-next-' + active.key + '" onclick="todayPageGo(\'' + active.key + '\',1)"' + (filtered.page>=filtered.pages?' disabled':'') + '>下一页</button></div>';
     html = '<div class="today-grp" id="today-grp-' + active.key + '">' +
-      '<div class="today-grp-head" id="today-group-head-' + active.key + '" tabindex="0"><b>' + active.label + '</b><span class="grp-sub">' + active.sub + '</span>' +
-      '<span class="cnt">全部 ' + active.rows.length + (active.key==='miss' ? ' 次未交' : ' 条') + '</span></div>' +
+      '<div class="today-grp-head" id="today-group-head-' + active.key + '" tabindex="0"><b>' + active.label + '</b><span class="grp-sub">' + active.sub + '</span></div>' +
       '<div class="today-grp-body">' + filterHtml +
       (filtered.rows.length ? filtered.rows.map(active.render).join('') : '<div class="today-empty">没有符合当前筛选条件的事项，请调整条件或清除筛选。</div>') +
       pagerHtml + '</div></div>';
@@ -328,12 +366,21 @@ function renderToday(){
   }).length;
   const avgAcc = recentGraded.length ? Math.round(recentGraded.reduce((s,r)=>s+acc(r),0)/recentGraded.length) : null;
   document.getElementById('quick-grid').innerHTML =
-    '<div class="quick"><div class="num">' + new Set(activeStudents().map(s=>s.name.trim())).size + '</div><div class="lbl">学生总数</div></div>' +
-    '<div class="quick"><div class="num">' + todayRecs + '</div><div class="lbl">今日已录入</div></div>' +
+    '<div class="quick"><div class="num">' + countStudentGroups(activeStudents()) + '</div><div class="lbl">在服务学生</div></div>' +
+    '<div class="quick"><div class="num">' + todayRecs + '</div><div class="lbl">今日作业记录<span class="quick-note">按作业日期</span></div></div>' +
     '<div class="quick"><div class="num">' + (avgAcc===null?'—':avgAcc+'%') + '</div><div class="lbl">近7天平均正确率</div></div>' +
-    '<div class="quick"><div class="num" style="color:' + (unresolved?'var(--red)':'var(--mint-d)') + '">' + unresolved + '</div><div class="lbl">未补交作业</div></div>';
-  animateNums(document.getElementById('quick-grid'));  // 数字滚动动画（桩环境/减动效直接终值）
+    '<div class="quick"><div class="num" style="color:' + (unresolved?'var(--red)':'var(--mint-d)') + '">' + unresolved + '</div><div class="lbl">未补交总数</div></div>';
 }
+document.getElementById('today-cats').addEventListener('keydown', e=>{
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+  const tabs = Array.from(e.currentTarget.children);
+  const index = tabs.indexOf(e.target);
+  if(index<0) return;
+  const offset = e.key==='ArrowLeft' ? -1 : 1;
+  const next = e.key==='Home' ? 0 : e.key==='End' ? tabs.length-1 : (index+offset+tabs.length)%tabs.length;
+  e.preventDefault();
+  tabs[next].click();
+});
 /* 今日概览「去补录」：跳转到该生该科目的打卡面板，并直接打开这次未交的补录表单。
    注意：这里不立即标记补交——只有保存了作业记录（saveSlot）才视为补交完成；
    若未填写或取消退出，未交记录保持原样，仍显示在「今日概览」。 */
@@ -459,11 +506,27 @@ let stuTaExpanded = {};
 let stuSelectedId = null;
 function setStuTaFilter(v){ stuTaFilter = v; renderStats(); }
 function toggleTaGroup(oid){ stuTaExpanded[oid] = !stuTaExpanded[oid]; renderStats(); }
-function selectStudentWorkspace(gid){
+function selectStudentWorkspace(gid, subject){
   stuSelectedId = gid;
-  quickEntry = null; slotEdit = null; addSubjGid = null;
+  quickEntry = subject ? {gid:gid,subject:subject} : null;
+  slotEdit = null; addSubjGid = null;
   if(typeof mockEdit !== 'undefined') mockEdit = null;
-  renderAll();
+  renderStats();
+  revealStudentWorkspace();
+}
+function revealStudentWorkspace(){
+  const panel = document.getElementById('stu-workspace');
+  if(!panel) return;
+  panel.focus({preventScroll:true});
+  const stickyHeight = document.getElementById('stu-filter-card').offsetHeight || 0;
+  const top = panel.getBoundingClientRect().top;
+  if(top < stickyHeight || top > window.innerHeight - 110) panel.scrollIntoView({block:'start'});
+}
+function focusSelectedStudentRow(){
+  const row = document.querySelector('#stu-rows .stu-row.active');
+  if(!row) return;
+  row.scrollIntoView({block:'nearest'});
+  row.focus({preventScroll:true});
 }
 /* 「各科目平均正确率」图表卡片默认折叠（html 里 stats-chart-card 带 collapsed 类），点击标题手动展开 */
 function toggleBarChart(){
@@ -489,12 +552,18 @@ function clearStuFilters(){
   const ss = document.getElementById('stu-search'); if(ss) ss.value = '';
   renderStats();
 }
+function studentGroupKey(student){
+  return (student.ownerId || '') + '|' + student.name.trim();
+}
+function countStudentGroups(students){
+  return new Set(students.map(studentGroupKey)).size;
+}
 function renderStats(){
   // 同名同姓合并为一组（统计按姓名聚合，原始记录不受影响）；只统计现有学生
   // 归属不同的同名学生不合并（按 ownerId+姓名 分组），避免跨助教混同
   const groups = [];
   activeStudents().forEach(s=>{
-    const key = (s.ownerId||'') + '|' + s.name.trim();
+    const key = studentGroupKey(s);
     let g = groups.find(x=>x.key===key);
     if(!g){ g = {key:key, name:s.name.trim(), ownerId:s.ownerId||'', ids:[], sample:false}; groups.push(g); }
     g.ids.push(s.id);
@@ -615,7 +684,15 @@ function renderStats(){
   // 左侧真实学生行 + 右侧唯一工作区；不复制或隐藏第二份完整卡片
   const list = document.getElementById('stu-list');
   const workspaceBlank = '<div class="stu-workspace-empty"><b>选择一名学生</b><p>从左侧列表选择学生，查看完整档案与全部科目；选择科目后再进入录入。</p></div>';
-  const splitHtml = (rowsHtml,workspaceHtml)=>'<div class="stu-split"><div id="stu-rows">' + rowsHtml + '</div><div id="stu-workspace">' + (workspaceHtml || workspaceBlank) + '</div></div>';
+  const splitHtml = (rowsHtml, workspaceHtml, canReturnToRow)=>{
+    const workspaceAttrs = workspaceHtml ? ' role="region" aria-label="学生档案" tabindex="-1"' : '';
+    const back = todayRecordReturn
+      ? '<button type="button" class="btn ghost sm" onclick="returnToTodayRecord()">返回今日概览</button>'
+      : canReturnToRow ? '<button type="button" class="btn ghost sm" onclick="focusSelectedStudentRow()">回到所选学生</button>' : '';
+    const returnLink = back ? '<div class="stu-workspace-nav">' + back + '</div>' : '';
+    return '<div class="stu-split"><div id="stu-rows">' + rowsHtml + '</div><div id="stu-workspace" class="stu-workspace"' +
+      workspaceAttrs + '>' + returnLink + (workspaceHtml || workspaceBlank) + '</div></div>';
+  };
   if(!activeStudents().length){
     list.innerHTML = splitHtml('<p class="hint empty-tip">暂无在服务学生，点右上角「新增学生」录入。</p>','');
     return;
@@ -748,6 +825,7 @@ function renderStats(){
   state.missed.filter(m=>!m.resolved).forEach(m=>{ missCounts[m.studentId] = (missCounts[m.studentId]||0)+1; });
   const selectedId = quickEntry ? quickEntry.gid : stuSelectedId;
   const selectedGroup = detail.find(g=>g.ids.includes(selectedId));
+  let selectedRowVisible = false;
   const renderStuRow = g=>{
     const recCnt = g.ids.reduce((n,id)=>n+(recCounts[id]||0),0);
     const missCnt = g.ids.reduce((n,id)=>n+(missCounts[id]||0),0);
@@ -756,7 +834,9 @@ function renderStats(){
     const bindHtml = bindCnt > 0
       ? '<span class="tag mint stu-row-bind" title="已绑定家长 ' + bindCnt + ' 人">已绑定</span>'
       : '<span class="tag amber stu-row-bind" title="未绑定家长微信">未绑定</span>';
-    return '<button type="button" class="stu-row' + (g.ids.includes(selectedId)?' active':'') + '" onclick="selectStudentWorkspace(\'' + esc(jsStr(g.ids[0])) + '\')">' +
+    const selected = g === selectedGroup;
+    if(selected) selectedRowVisible = true;
+    return '<button type="button" class="stu-row' + (selected?' active':'') + '" onclick="selectStudentWorkspace(\'' + esc(jsStr(g.ids[0])) + '\')">' +
       '<span class="stu-row-avatar">' + esc(g.name.slice(0,1)) + '</span><span class="stu-row-main"><span class="stu-row-title"><b>' + esc(g.name) + '</b>' + bindHtml + '</span>' +
       '<span class="stu-row-meta">' + (g.school?esc(g.school)+' · ':'') + (g.gradYear?esc(g.gradYear)+' 届':'') + (isAdminView()?' · '+esc(ownerName(g.ownerId)):'') + '</span>' +
       '<span class="stu-row-meta">作业 ' + recCnt + ' 次' + (missCnt?' · 未交 '+missCnt+' 次':'') + '</span></span><span class="stu-row-go">›</span></button>';
@@ -779,7 +859,7 @@ function renderStats(){
   } else {
     rowsHtml = detail.map(renderStuRow).join('');
   }
-  list.innerHTML = splitHtml(rowsHtml,selectedGroup ? renderStuCard(selectedGroup) : '');
+  list.innerHTML = splitHtml(rowsHtml, selectedGroup ? renderStuCard(selectedGroup) : '', selectedRowVisible);
   const filterCard = document.getElementById('stu-filter-card');
   if(filterCard && filterCard.offsetHeight) document.documentElement.style.setProperty('--stu-filter-height',Math.round(filterCard.offsetHeight)+'px');
 }

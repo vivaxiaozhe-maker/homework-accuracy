@@ -202,8 +202,9 @@ function archivedStudents(){ return state.students.filter(s=>s.archived); }
 /* ================= 页签切换 ================= */
 /* topbar 主标题 = 当前页签名称（产品名只在侧栏品牌区出现，顶部不再重复） */
 const TAB_TITLES = { today:'今日概览', dashboard:'数据看板', stats:'现有学生', alumni:'历史学生', accounts:'账号管理', data:'教务管理', audit:'操作记录' };
-function switchTab(name){
+function switchTab(name, scrollTop){
   if(typeof invalidateSalesRequests==='function') invalidateSalesRequests();  // 切页后旧销售搜索/详情不得回流
+  todayRecordReturn = null;
   // 评语/建议有未保存修改时提醒（不阻塞切页）
   if(typeof qeDirtyToast==='function') qeDirtyToast();
   // 角色页签守卫：教务=全部 6 个；助教=今日/现有/历史/数据；销售=仅现有/历史
@@ -221,12 +222,14 @@ function switchTab(name){
   document.querySelectorAll('.tab-pane').forEach(p=>p.classList.toggle('active', p.id==='pane-'+name));
   const pt = document.getElementById('page-title');  // DOM 桩下为桩元素，赋值静默安全
   if(pt) pt.textContent = TAB_TITLES[name] || TAB_TITLES.today;
+  renderTodayHeader();
+  if(name==='today') syncTodayAfterDateChange();
   if(name==='stats') renderStats();
   if(name==='alumni') renderAlumni();
   if(name==='accounts') renderAccounts();
   if(name==='audit') renderAudit();
   if(name==='data') refreshPushDeliveries();  // 普通进入教务管理也刷新投递；只读，不自动重发
-  window.scrollTo({top:0, behavior:'smooth'});
+  window.scrollTo({top:scrollTop ?? 0, behavior:scrollTop === undefined ? 'smooth' : 'auto'});
   return name;
 }
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click', ()=>switchTab(b.dataset.tab)));
@@ -354,7 +357,7 @@ function renderBanners(){
   if(total > 500 && !hidden){
     bt.style.display = 'flex';
     bt.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>' +
-      '数据已积累 ' + total + ' 条，建议导出 JSON 备份。' +
+      '建议导出 JSON 备份 · ' + total + ' 条记录' +
       '<button class="bt-close" onclick="dismissBackupTip()" title="关闭（7 天内不再提醒）" aria-label="关闭备份提醒">' +
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>';
   } else { bt.style.display = 'none'; }

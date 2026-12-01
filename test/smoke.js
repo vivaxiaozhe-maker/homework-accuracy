@@ -20,12 +20,14 @@ function makeEl(id){
     },
     addEventListener(){}, removeEventListener(){},
     appendChild(){}, click(){}, focus(){ this.dataset.focused = '1'; }, select(){},
+    getBoundingClientRect(){ return {top:Number(this.dataset.top ?? 200)}; },
     scrollIntoView(args){ this.dataset.scrolled = JSON.stringify(args || {}); }
   };
 }
 const _els = {};
 const _qs = {};
 const documentStub = {
+  addEventListener(){},
   getElementById(id){ return _els[id] || (_els[id] = makeEl(id)); },
   querySelectorAll(){ return []; },
   querySelector(sel){ return sel[0] === '.' ? (_qs[sel] || (_qs[sel] = makeEl(sel))) : null; },
@@ -43,7 +45,7 @@ function makeStorage(){
   };
 }
 const alerts = [];  // toast()（替代浏览器原生 alert）的捕获容器，沿用数组名，既有断言零改动
-const windowStub = { scrollTo(){}, print(){} };
+const windowStub = { innerHeight:800, scrollTo(args){ this.lastScroll = args; }, print(){}, addEventListener(){} };
 const ctx = vm.createContext({
   document: documentStub,
   window: windowStub,
@@ -180,7 +182,7 @@ function ok(cond, name){
     && accGrp.indexOf('助教<span class="cnt">') < accGrp.indexOf('销售<span class="cnt">'), '组序：教务管理员 → 助教 → 销售');
   ok(/教务管理员<span class="cnt">1 个账号/.test(accGrp) && /助教<span class="cnt">3 个账号/.test(accGrp)
     && /销售<span class="cnt">1 个账号/.test(accGrp), '分组数量正确（教务 1 / 助教 3 / 销售 1）');
-  ok(html.indexOf('id="login-ver">v1.16.9') !== -1, '登录页版本号升至 v1.16.9');
+  ok(html.indexOf('id="login-ver">v1.16.10') !== -1, '登录页版本号升至 v1.16.10');
 
   /* ---- 账号删除（v1.9.2 NEW-01，mock 与 API 同规则）：tombstone + 阻断式 + 用户名锁定 ---- */
   {
@@ -753,7 +755,7 @@ function ok(cond, name){
   vm.runInContext('renderBanners()', ctx);
   const bkHtml = documentStub.getElementById('backup-tip').innerHTML;
   ok(documentStub.getElementById('backup-tip').style.display === 'flex'
-    && bkHtml.indexOf('条，建议导出 JSON 备份') !== -1 && bkHtml.indexOf('bt-close') !== -1,
+    && bkHtml.indexOf('建议导出 JSON 备份 · ') !== -1 && bkHtml.indexOf('bt-close') !== -1,
     '超过 500 条显示备份提醒（含 ✕ 关闭按钮）');
   vm.runInContext('dismissBackupTip()', ctx);
   vm.runInContext('renderBanners()', ctx);
@@ -869,7 +871,7 @@ function ok(cond, name){
   const tsSub1 = '学科 / AP / 统计', tsSub2 = '学科 / AP / 心理';
   wb.pool.students = [
     {id:'ts-s1',name:'统计甲生',ownerId:ta1.id,archived:false,subjects:[tsSub1,tsSub2],subjPlans:{[tsSub1]:5,[tsSub2]:5},subjPlanSetAt:{[tsSub1]:dAgo(-30),[tsSub2]:dAgo(-30)},subjFirstClass:{[tsSub1]:dAgo(-40),[tsSub2]:dAgo(-40)}},
-    {id:'ts-s2',name:'统计乙生',ownerId:ta2.id,archived:false},
+    {id:'ts-s2',name:'统计甲生',ownerId:ta2.id,archived:false},
     {id:'ts-s3',name:'未知归属生',ownerId:'ghost-owner',archived:false}
   ];
   wb.pool.records = [
@@ -885,6 +887,11 @@ function ok(cond, name){
   ];
   wb.pool.planRequests = []; wb.pool.alertActions = []; wb.refreshView();
   vm.runInContext("todayExpandKey=null;todayTaFilter={};todayQuery={};renderToday()",ctx);
+  const quickText = documentStub.getElementById('quick-grid').innerHTML;
+  ok(quickText.includes('>3</div><div class="lbl">在服务学生') && wb.computeDash().activeStu===3,
+    '首页与看板分别计入跨助教同名档案');
+  ok(quickText.includes('>0</div><div class="lbl">今日作业记录<span class="quick-note">按作业日期') && wb.computeDash().todayRecs===0,
+    '较早日期作业只进入相应日期的统计');
   const tsCount = (key,oid)=>{
     const html = documentStub.getElementById('today-list').innerHTML;
     const m = html.match(new RegExp('id="today-owner-' + key + '-' + oid + '"[\\s\\S]*?today-owner-count">(\\d+)</span>'));
@@ -907,6 +914,15 @@ function ok(cond, name){
   ok(tsCount('overdue','all')===2 && tsCount('overdue',ta1.id)===2, '逾期统计按学生乘科目事项计数');
   vm.runInContext("todayCatGo('lowAcc')",ctx);
   ok(tsCount('lowAcc','all')===2 && tsCount('lowAcc',ta1.id)===2, '低分统计按学生乘科目聚合并排除重复低分');
+  const tsLowRecords = wb.pool.records;
+  wb.pool.records = [];
+  wb.refreshView();
+  vm.runInContext("todayCatGo('miss');todayCatGo('lowAcc')",ctx);
+  ok(documentStub.getElementById('today-cats').innerHTML.includes('id="today-cat-lowAcc" class="today-seg active" aria-selected="true"')
+    && documentStub.getElementById('today-list').innerHTML.includes('当前没有需要处理的「正确率偏低」事项')
+    && documentStub.getElementById('today-cat-lowAcc').dataset.focused==='1', '点击零条类别保持分类、对应空态与焦点');
+  wb.pool.records = tsLowRecords;
+  wb.refreshView();
   const zeroTaId = vm.runInContext("getUsersCache().find(u=>u.role==='ta' && u.id!=='" + ta1.id + "' && u.id!=='" + ta2.id + "').id",ctx);
   vm.runInContext("todayCatGo('miss');todayTaSet('miss','" + zeroTaId + "')",ctx);
   ok(documentStub.getElementById('today-list').innerHTML.indexOf('没有符合当前筛选条件')!==-1
@@ -938,7 +954,10 @@ function ok(cond, name){
   ok(vm.runInContext('pagedRows([],1,20).total',ctx)===0 && vm.runInContext('pagedRows([{id:1}],1,20).rows.length',ctx)===1,
     '分页边界：0 条与 1 条均返回有效空/单页');
   const pgPool = {students:wb.pool.students,records:wb.pool.records,missed:wb.pool.missed};
-  wb.pool.students = [{id:'pg-stu',name:'分页学生',ownerId:ta1.id,archived:false}];
+  wb.pool.students = [
+    {id:'pg-other-owner',name:'分页学生',ownerId:ta2.id,archived:false},
+    {id:'pg-stu',name:'分页学生',ownerId:ta1.id,archived:false}
+  ];
   wb.pool.records = [];
   wb.pool.missed = makeBoundaryRows(21,'pg').map(m=>({...m,studentId:'pg-stu',ownerId:ta1.id}));
   wb.pool.alertActions = [];
@@ -955,6 +974,23 @@ function ok(cond, name){
     'AUD-U05 翻页后焦点与滚动定位到当前组开头');
   ok(documentStub.getElementById('today-list').innerHTML.indexOf('id="today-page-meta-miss" aria-live="polite"')!==-1,
     'AUD-U05 页数变化提供可访问提示');
+  vm.runInContext("todayTaSet('miss','" + ta1.id + "');todaySearchSet('miss','AP');todayPageGo('miss',1)",ctx);
+  windowStub.scrollY = 493;
+  const viewButton = 'today-record-miss-pg-0021';
+  const beforeViewRecord = JSON.stringify(wb.pool);
+  vm.runInContext("openTodayRecord('pg-stu','学科 / AP / 统计','" + viewButton + "')",ctx);
+  ok(vm.runInContext("quickEntry.gid==='pg-stu' && quickEntry.subject==='学科 / AP / 统计' && stuTaFilter==='" + ta1.id + "' && slotEdit===null",ctx)
+    && documentStub.getElementById('stu-list').innerHTML.includes('返回今日概览')
+    && JSON.stringify(wb.pool)===beforeViewRecord,
+    '从待办打开正确归属的同名学生及指定科目且不修改记录');
+  vm.runInContext('returnToTodayRecord()',ctx);
+  ok(pgMeta()==='第 21–21 条 / 共 21 条' && vm.runInContext("todayTaFilter.miss==='" + ta1.id + "' && todayQuery.miss==='AP'",ctx)
+    && windowStub.lastScroll.top===493 && documentStub.getElementById(viewButton).dataset.focused==='1',
+    '查看记录返回保留原助教、搜索、页码与阅读位置');
+  vm.runInContext("openTodayRecord('pg-stu','','" + viewButton + "')",ctx);
+  ok(vm.runInContext("stuSelectedId==='pg-stu' && quickEntry===null",ctx),'未指定科目时查看学生档案');
+  vm.runInContext("returnToTodayRecord();todayClearFilters('miss')",ctx);
+  delete windowStub.scrollY;
   vm.runInContext("todayPageSizeSet('miss',50)",ctx);
   ok(pgCount()===21 && pgMeta()==='第 1–21 条 / 共 21 条', '每页 50 时完整 21 条可达');
   vm.runInContext("todaySearchSet('miss','不存在的学生')",ctx);
@@ -1270,8 +1306,8 @@ function ok(cond, name){
   wb.doLogout();
 
   /* ---- 侧栏脚注按运行模式区分 + 带版本号：mock 保持「演示环境」静态文案（API 模式覆盖见 e2e 断言） ---- */
-  ok(html.indexOf('id="side-foot">演示环境 · 数据暂存本机 · v1.16.9') !== -1
-    && documentStub.getElementById('side-foot').textContent === '', 'mock 模式侧栏脚注为「演示环境 · 数据暂存本机 · v1.16.9」（未被覆盖）');
+  ok(html.indexOf('id="side-foot">演示环境 · 数据暂存本机 · v1.16.10') !== -1
+    && documentStub.getElementById('side-foot').textContent === '', 'mock 模式侧栏脚注为「演示环境 · 数据暂存本机 · v1.16.10」（未被覆盖）');
 
   /* ---- 转移归属：学生 + 记录 + 未交一并跟随 ---- */
   await wb.doLogin('admin', 'admin456', 'admin');
@@ -1811,14 +1847,14 @@ function ok(cond, name){
     subjPlans:{'学科 / AP / 统计':4}, subjPlanSetAt:{'学科 / AP / 统计':'2026-08-01'}, subjFirstClass:{'学科 / AP / 统计':'2026-08-01'}});
   wb.refreshView(); wb.renderToday(); wb.renderDashboard();
   ok(documentStub.getElementById('today-list').innerHTML.indexOf('归档测试生') !== -1, '归档前今日待办含该未交记录');
-  const quickBefore = documentStub.getElementById('quick-grid').innerHTML.match(/(\d+)<\/div><div class="lbl">未补交作业/);
+  const quickBefore = documentStub.getElementById('quick-grid').innerHTML.match(/(\d+)<\/div><div class="lbl">未补交总数/);
   ok(wb.computeDash().overdueList.some(x=>x.refKey==='arch-od-stu|学科 / AP / 统计'), '归档前看板逾期名单含该科目（科目级口径）');
   const stuSortKeyBackup = zzmMiss.resolved;
   zzmStu.archived = true;
   wb.pool.students.find(s=>s.id==='arch-od-stu').archived = true;
   wb.refreshView(); wb.renderToday(); wb.renderDashboard();
   ok(documentStub.getElementById('today-list').innerHTML.indexOf('归档测试生') === -1, '归档后今日待办不再显示该未交');
-  const quickAfter = documentStub.getElementById('quick-grid').innerHTML.match(/(\d+)<\/div><div class="lbl">未补交作业/);
+  const quickAfter = documentStub.getElementById('quick-grid').innerHTML.match(/(\d+)<\/div><div class="lbl">未补交总数/);
   ok(quickBefore && quickAfter && parseInt(quickAfter[1]) === parseInt(quickBefore[1]) - 1, '归档后快速一览未补交计数减一');
   ok(!wb.computeDash().overdueList.some(x=>x.refKey==='arch-od-stu|学科 / AP / 统计'), '归档后看板逾期名单不含该科目');
   ok(zzmMiss.resolved === false && stuSortKeyBackup === false, '归档不改变未交数据本身（留痕可查）');
@@ -1999,12 +2035,23 @@ function ok(cond, name){
     && documentStub.getElementById('badge-today').style.display !== 'none', '待审批红点徽章挂在「今日概览」（数量正确）');
   vm.runInContext("todayCatGo('miss')",ctx);
   const todayAdmin = documentStub.getElementById('today-list').innerHTML;
-  ok(todayAdmin.indexOf('次未交') !== -1 && todayAdmin.indexOf('resolveMissed(') === -1 && todayAdmin.indexOf('removeMissed(') === -1,
+  ok(todayAdmin.includes('未交日期') && todayAdmin.indexOf('resolveMissed(') === -1 && todayAdmin.indexOf('removeMissed(') === -1,
     '教务视角未交卡片只读（无去补录/删除按钮）');
+  const existingPlans = wb.pool.planRequests;
+  wb.pool.planRequests = [];
+  vm.runInContext("renderPlanRequests();unbindReqCache=[{id:'fixture-unbind',status:'pending',studentName:'合成解绑申请'}];renderUnbindRequests()",ctx);
+  ok(documentStub.getElementById('planreq-zone').style.display==='none'
+    && documentStub.getElementById('planreq-badge-card').textContent==='计划审批 0'
+    && documentStub.getElementById('unbindreq-zone').style.display!=='none'
+    && documentStub.getElementById('unbindreq-pending').innerHTML.includes('合成解绑申请'),
+    '计划审批为空时收成一行，同时保留独立的待解绑审批');
+  wb.pool.planRequests = existingPlans;
+  vm.runInContext("unbindReqCache=[];renderUnbindRequests();renderPlanRequests()",ctx);
   wb.doLogout();
   await wb.doLogin('ta1', 'ta123456', 'ta');
   vm.runInContext("todayCatGo('miss')",ctx);
-  ok(documentStub.getElementById('today-list').innerHTML.indexOf('去补录') !== -1, '助教视角未交卡片保留操作按钮');
+  ok(documentStub.getElementById('today-list').innerHTML.indexOf('去补录') !== -1
+    && !documentStub.getElementById('today-list').innerHTML.includes('openTodayRecord('), '助教视角未交卡片保留补录入口');
   ok(documentStub.getElementById('planreq-zone').style.display === 'none', '助教视角不显示审批区块');
 
   /* ---- 批次二：历史学生搜索 ---- */
@@ -2404,12 +2451,17 @@ function ok(cond, name){
 
   /* ---- v1.14.0 学生双栏选择、2×2 录入与历史助教筛选 ---- */
   wb.setQuickEntry(null);
+  const workspace = documentStub.getElementById('stu-workspace');
+  workspace.dataset.top = '-600';
   vm.runInContext("selectStudentWorkspace('" + repBase.id + "')",ctx);
   const wsListHtml = documentStub.getElementById('stu-list').innerHTML;
   ok(vm.runInContext('quickEntry===null',ctx)===true
     && wsListHtml.indexOf('id="stu-workspace"')!==-1 && wsListHtml.indexOf('id="stu-rows"')!==-1
     && wsListHtml.indexOf(repBase.name)!==-1,
     '选择学生只打开完整档案，不自动打开录入表单，左右工作区不重复');
+  ok(workspace.dataset.focused==='1' && workspace.dataset.scrolled==='{"block":"start"}',
+    '从名单中段选择学生将视口与焦点带到该档案');
+  delete workspace.dataset.top;
   const wsSubject = (repBase.subjects && repBase.subjects[0]) || Object.keys(repBase.subjPlans||{})[0];
   vm.runInContext("toggleQuickEntry('" + repBase.id + "','" + wsSubject + "');openSlot(0)",ctx);
   const wsForm = vm.runInContext('slotEditHtml()',ctx);

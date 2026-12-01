@@ -22,7 +22,7 @@ const SS_SESSION = 'wb_ha_v2_session';
 const LS_SUBJECTS = 'wb_ha_v2_subjects';  // mock 模式科目树覆盖值（API 模式以服务端 settings 为准）
 const LS_HOMEWORK_CYCLE = 'wb_ha_v2_homework_cycle';  // mock 模式作业周期（API 模式以服务端 settings 为准）
 const LS_DELETED_USERS = 'wb_ha_v2_deleted_users';  // 账号删除 tombstone（v1.9.2 NEW-01）：用户名永久锁定
-const APP_VERSION = 'v1.16.9';  // 版本号：登录页/侧栏脚注共用（静态文本处手工同步）
+const APP_VERSION = 'v1.16.10';  // 版本号：登录页/侧栏脚注共用（静态文本处手工同步）
 const HOMEWORK_CYCLE_DEFAULT = 14;
 let homeworkCycleDays = HOMEWORK_CYCLE_DEFAULT;  // 全局作业周期：逾期判定的无动态天数（1–30 天）
 function normalizeHomeworkCycle(v){
@@ -32,6 +32,7 @@ function normalizeHomeworkCycle(v){
 let pool = { students: [], records: [], missed: [], planRequests: [], auditLogs: [], alertActions: [] };   // 全量数据池（每条数据带 ownerId = 归属助教 id；planRequests = 计划次数修改申请；auditLogs = 操作审计日志；alertActions = 待办预警动作）
 let state = { students: [], records: [], missed: [] };  // 当前视图（viewState 过滤结果，元素与 pool 共享引用）
 let currentUser = null;   // 当前登录用户对象
+let stateSyncedAt = null; // 最近一次成功读取服务端状态的时间
 
 function todayStr(){ return fmtDate(new Date()); }
 function fmtDate(d){
@@ -733,11 +734,20 @@ function apiPersist(promise, onOk, onFail){
     if(onOk) onOk(r);
   }).catch(fail);
 }
+function applyApiState(nextState){
+  pool = nextState;
+  stateSyncedAt = new Date();
+  refreshView();
+}
 // 从服务端重取全量状态（回滚/同步用）
 async function resyncState(){
-  if(!USE_API) return;
+  if(!USE_API) return false;
+  const user = currentUser;
   const s = await HttpApi.getState();
-  if(s.ok){ pool = s.state; refreshView(); renderAll(); }
+  if(!s.ok || currentUser !== user) return false;
+  applyApiState(s.state);
+  renderAll();
+  return true;
 }
 // 附件直链（img/PDF 引用；后端对 GET /api/files/:id 放开 ?token= 查询参数）
 function fileUrl(id){ return '/api/files/' + id + '?token=' + encodeURIComponent(HttpApi._token || ''); }

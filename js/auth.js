@@ -925,6 +925,7 @@ document.getElementById('btn-clear-all').addEventListener('click', ()=>{
 
 /* ================= 登录与会话 ================= */
 function showLogin(){
+  stateSyncedAt = null;
   if(typeof invalidateSalesRequests==='function') invalidateSalesRequests();
   if(typeof invalidateAuditRequests==='function') invalidateAuditRequests();
   document.getElementById('login-screen').style.display = 'flex';
@@ -982,6 +983,8 @@ function enterApp(){
     document.getElementById('stu-search').placeholder = '按学生姓名搜索，支持部分匹配，如：林';
   }
   stuQuery = ''; alumniQuery = '';
+  todayExpandKey = null;
+  todayCategoryChosen = false;
   refreshView();
   renderAll();
   switchTab(role==='sales' ? 'stats' : 'today');
@@ -1037,7 +1040,7 @@ async function doLogin(u, p, role){
   err.textContent = '';
   if(USE_API && currentUser.role !== 'sales'){
     const s = await HttpApi.getState();  // 登录成功拉取服务端数据填充 pool（销售无 state 权限，M5.4 走搜索接口）
-    if(s.ok){ pool = s.state; refreshView(); }
+    if(s.ok) applyApiState(s.state);
   }
   if(USE_API) await refreshUsersCache();
   if(USE_API) await refreshSubjectTree();  // 科目树缓存（录入/统计用）
@@ -1115,7 +1118,7 @@ async function doChangePwd(oldP, newP, newP2){
     // 强制改密硬限制（v1.7.0）：改密前拉 state 会被后端 403——改密成功后补拉一次再进主界面
     if(USE_API && currentUser && currentUser.role !== 'sales'){
       const s = await HttpApi.getState();
-      if(s.ok){ pool = s.state; refreshView(); }
+      if(s.ok) applyApiState(s.state);
       await refreshUsersCache();
       await refreshSubjectTree();
     }
@@ -1167,10 +1170,19 @@ function renderAccounts(){
 }
 /* 教务「计划修改审批」区块：待审批列表（已处理记录并入「已处理事项」统一回溯区） */
 function renderPlanRequests(){
+  const zone = document.getElementById('planreq-zone');
+  const cb = document.getElementById('planreq-badge-card');
+  if(!isAdminView()){
+    zone.style.display = cb.style.display = 'none';
+    return;
+  }
   const pendEl = document.getElementById('planreq-pending');
-  if(!pendEl) return;
   const reqs = Array.isArray(pool.planRequests) ? pool.planRequests : null;
   const pending = reqs ? reqs.filter(r=>r.status==='pending') : null;
+  zone.style.display = pending && !pending.length ? 'none' : '';
+  cb.style.display = pending ? '' : 'none';
+  cb.textContent = pending ? '计划审批 ' + pending.length : '';
+  cb.classList.toggle('has-pending', !!pending?.length);
   const users = getUsersCache();
   const stuNameOf = sid => { const s = pool.students.find(x=>x.id===sid); return s ? s.name : '（已删除学生）'; };
   const reqUserOf = uid2 => { const u = users.find(x=>x.id===uid2); return u ? u.name : (getDeletedUsersCache().some(x=>x.id===uid2) ? '已删除账号' : '未知'); };
@@ -1181,16 +1193,13 @@ function renderPlanRequests(){
     '<div class="hint" style="margin-top:2px">申请助教：' + esc(reqUserOf(r.requestedBy)) + ' · ' + esc(r.requestedAt) + ' · 理由：' + (r.reason ? esc(r.reason) : '—') + '</div></div>' +
     '<button class="btn mint sm" onclick="reviewPlanRequest(\'' + esc(jsStr(r.id)) + '\',true)">通过</button>' +
     '<button class="btn danger sm" onclick="reviewPlanRequest(\'' + esc(jsStr(r.id)) + '\',false)">驳回</button>' +
-    '</div>').join('') : '<p class="hint">暂无待审批的修改申请。</p>';
-  const cb = document.getElementById('planreq-badge-card');
-  cb.style.display = pending && pending.length ? '' : 'none';
-  cb.textContent = (pending ? pending.length : 0) + ' 条待审批';
+    '</div>').join('') : '';
 }
 /* ================= 解绑审批（仅教务；助教解绑家长需教务审批） =================
    数据在服务端（mock 不支持绑定，恒为空）；refreshUnbindRequests 异步自取数自渲染 */
 let unbindReqCache = [];
 async function refreshUnbindRequests(){
-  if(!USE_API){ unbindReqCache = []; renderUnbindRequests(); renderPendingBadges(); return; }
+  if(!USE_API || !isAdminView()){ unbindReqCache = []; renderUnbindRequests(); renderPendingBadges(); return; }
   const r = await HttpApi._req('GET', '/api/unbind-requests?status=pending');
   unbindReqCache = (r && r.ok && Array.isArray(r.requests)) ? r.requests : [];
   renderUnbindRequests();

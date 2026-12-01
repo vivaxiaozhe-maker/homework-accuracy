@@ -44,7 +44,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>
       操作记录
     </button>
-    <div class="side-foot" id="side-foot">演示环境 · 数据暂存本机 · v1.16.9</div>
+    <div class="side-foot" id="side-foot">演示环境 · 数据暂存本机 · v1.16.10</div>
   </aside>
 
   <main>
@@ -55,6 +55,10 @@
         <!-- 顶部标题显示当前页签名称（随 switchTab 联动），产品名只在侧栏品牌区出现，避免重复 -->
         <h1 id="page-title">今日概览</h1>
         <div class="tb-date"><span id="today-str"></span></div>
+        <div id="today-sync" class="today-sync" hidden>
+          <span id="today-sync-time" role="status"></span>
+          <button type="button" id="today-refresh" class="btn ghost sm" aria-label="刷新今日概览">刷新</button>
+        </div>
       </div>
       <div class="user-area">
         <span class="user-chip"><span id="user-name"></span><span class="role-badge" id="user-role"></span></span>
@@ -69,26 +73,26 @@
 
     <!-- 今日概览 -->
     <section id="pane-today" class="tab-pane active">
-      <div class="card">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#3E9B7F" stroke-width="2" stroke-linecap="round"><path d="M3 21h18"/><path d="M6 21V10M11 21V4M16 21v-8M21 21v-4"/></svg>快速一览</h2>
+      <section class="today-overview" aria-label="快速一览">
         <div class="quick-grid" id="quick-grid"></div>
-      </div>
-      <div class="card">
-        <h2><svg viewBox="0 0 24 24" fill="none" stroke="#DE6B6B" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>今天要处理</h2>
-        <!-- 计划修改审批（仅教务可见；从账号管理页迁入） -->
-        <div id="planreq-zone" style="display:none">
-          <h3>计划修改审批 <span class="tag red" id="planreq-badge-card" style="display:none"></span></h3>
-          <div id="planreq-pending"></div>
-          <!-- 解绑审批（仅教务；有待审批时才显示整块） -->
-          <div id="unbindreq-zone" style="display:none">
-            <h3>解绑审批 <span class="tag red" id="unbindreq-badge-card" style="display:none"></span></h3>
-            <div id="unbindreq-pending"></div>
-          </div>
-          <div class="divider"></div>
+      </section>
+      <div class="card today-tasks">
+        <div class="today-tasks-heading">
+          <h2><svg viewBox="0 0 24 24" fill="none" stroke="#DE6B6B" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>今天要处理</h2>
+          <span class="today-approval-count" id="planreq-badge-card" style="display:none"></span>
         </div>
-        <!-- 分类计数条（点击展开对应分组并滚动定位） -->
-        <div id="today-cats" style="margin-bottom:10px"></div>
-        <div id="today-list"></div>
+        <!-- 计划修改审批（仅教务可见；从账号管理页迁入） -->
+        <div id="planreq-zone" class="today-approval-list" style="display:none">
+          <h3>计划修改审批</h3>
+          <div id="planreq-pending"></div>
+        </div>
+        <!-- 解绑审批独立显示，有待审批时仍在列表之前。 -->
+        <div id="unbindreq-zone" class="today-approval-list" style="display:none">
+          <h3>解绑审批 <span class="tag red" id="unbindreq-badge-card" style="display:none"></span></h3>
+          <div id="unbindreq-pending"></div>
+        </div>
+        <div id="today-cats" role="tablist" aria-label="待处理异常分类"></div>
+        <div id="today-list" role="tabpanel" aria-label="待办事项"></div>
         <!-- 已处理事项统一回溯区（近 30 天；助教看自己名下，教务看全部；默认折叠） -->
         <div id="done-zone" style="display:none">
           <div class="divider"></div>
@@ -135,7 +139,7 @@
             <div id="dash-alert-sleep"></div>
           </div>
         </div>
-        <p class="hint">口径说明：录入/正确率类指标受时间范围筛选影响；逾期科目与沉睡学生为当前状态指标，不受时间范围影响。</p>
+        <p class="hint">录入和正确率的区间统计按作业日期。逾期科目总数和沉睡学生反映当前状态。今日概览仅列出待处理的异常。</p>
       </div>
       <div class="card">
         <h2><svg viewBox="0 0 24 24" fill="none" stroke="#3E9B7F" stroke-width="2" stroke-linecap="round"><path d="M3 21h18"/><path d="M6 21V10M11 21V4M16 21v-8M21 21v-4"/></svg>录入趋势（近 30 天）</h2>
@@ -569,7 +573,7 @@
       助教 <b>ta1 / ta123456</b>（王助教）、<b>ta2 / ta123456</b>（李助教）<br>
       销售 <b>sales1 / sales123456</b>（张顾问）
     </div>
-    <div class="login-ver" id="login-ver">v1.16.9</div>
+    <div class="login-ver" id="login-ver">v1.16.10</div>
   </div>
 </div>
 
