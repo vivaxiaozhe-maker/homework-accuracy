@@ -32,7 +32,9 @@ function todayTaSet(key, oid){
   if(btn && btn.focus) btn.focus({preventScroll:true});  // 重绘后焦点回到被点击的统计按钮
 }
 function todaySearchSet(key, value){
-  todayQuery[key] = value; todayPage[key] = 1; renderToday(); restoreInputFocus('today-search-' + key);
+  todayQuery[key] = value;
+  todayPage[key] = 1;
+  renderToday();
 }
 function todayFocusPageStart(key){
   const head = document.getElementById('today-group-head-' + key);
@@ -150,7 +152,8 @@ function todayRecordButton(kind, ref, studentId, subject){
   const id = 'today-record-' + kind + '-' + encodeURIComponent(ref);
   return '<button type="button" class="btn ghost sm today-record-btn" id="' + esc(id) +
     '" aria-label="查看记录，' + esc(stuName(studentId)) + '" onclick="openTodayRecord(\'' +
-    esc(jsStr(studentId)) + '\',\'' + esc(jsStr(subject || '')) + '\',this.id)">查看记录</button>';
+    esc(jsStr(studentId)) + '\',\'' + esc(jsStr(subject || '')) + '\',this.id)">查看记录' +
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>';
 }
 function openTodayRecord(studentId, subject, buttonId){
   if(!isAdminView()) return;
@@ -219,55 +222,54 @@ function renderToday(){
     });
   });
 
-  // ---- 行渲染 ----
-  // 未交行（v1.9.0）：徽章「未交 · 已 N 天」（当天登记显示「今天登记」）；出清路径 = 补录 / 删除 / 搁置
+  const renderEntry = ({name, subject, ownerId, sample, detail, status, statusTitle, badge, actions}) => {
+    const subjectText = shortSubject(subject || '未指定科目');
+    return '<div class="todo-item today-entry">' +
+      '<div class="today-person"><span class="who">' + esc(name) + '</span>' +
+      '<span class="today-subject" title="' + esc(subject || subjectText) + '">' + esc(subjectText) + '</span>' +
+      (sample ? '<span class="tag sample">示例</span>' : '') + '</div>' +
+      '<div class="today-meta">' + (admin ? '<span title="负责助教">' + esc(ownerName(ownerId)) + '</span>' : '') +
+      '<span class="today-detail">' + esc(detail) + '</span></div>' +
+      '<div class="today-entry-state"><span class="today-state" title="' + esc(statusTitle || status) + '">' + esc(status) + '</span>' +
+      badge + '</div><div class="today-actions">' + actions + '</div></div>';
+  };
+
   const renderMissRow = m => {
     const mDays = Math.max(0, Math.round((new Date(t) - new Date(m.date)) / 86400000));
-    return '<div class="todo-item">' +
-    '<div class="grow"><span class="who">' + esc(stuName(m.studentId)) + '</span>' +
-    '<span class="tag mint">' + esc(shortSubject(m.subject || '未指定科目')) + '</span>' +
-    (m.sample ? '<span class="tag sample">示例</span>' : '') +
-    (admin ? '<span class="tag sample">归属 ' + esc(ownerName(m.ownerId)) + '</span>' : '') +
-    '<span class="tag red" title="登记未交，需补录或催办">' + (mDays >= 1 ? '未交 · 已 ' + mDays + ' 天' : '未交 · 今天登记') + '</span>' +
-    snoozeBadgeHtml(amap, 'miss', m.id) +
-    '<div style="font-size:13px;color:var(--ink2)">未交日期 ' + m.date + '</div></div>' +
-    // 未交行的完成路径 = 去补录（现有补录流）；教务只读不显示
-    (admin ? todayRecordButton('miss', m.id, m.studentId, m.subject) :
+    // 教务查看记录，助教可补录或删除。
+    const openActions = admin ? todayRecordButton('miss', m.id, m.studentId, m.subject) :
       '<button class="btn mint sm" onclick="resolveMissed(\'' + esc(jsStr(m.id)) + '\')" title="跳转到该生该科目的打卡面板补录这次作业；填写并保存后，该条未交才算补交完成">去补录</button>' +
-      '<button class="btn ghost sm" onclick="removeMissed(\'' + esc(jsStr(m.id)) + '\')" title="删除该未交记录">删除</button>') +
-    '<button class="btn ghost sm" onclick="alertSnooze(\'miss\',\'' + esc(jsStr(m.id)) + '\')" title="今天不再提醒，明天恢复显示（不解决问题，只是暂缓）">稍后处理</button>' +
-    // 搁置出口（v1.9.0 起挂在未交行）：家长侧等暂不可控的场景长期退出待办，可在已处理事项查看；未交记录本身保留
-    '<button class="btn ghost sm" onclick="alertShelve(\'' + esc(jsStr(m.id)) + '\')" title="家长侧等暂不可控的情况：长期退出待办，可在已处理事项查看；未交记录本身保留">搁置</button>' +
-    '</div>';
+      '<button class="btn ghost sm" onclick="removeMissed(\'' + esc(jsStr(m.id)) + '\')" title="删除该未交记录">删除</button>';
+    return renderEntry({
+      name:stuName(m.studentId), subject:m.subject, ownerId:m.ownerId, sample:m.sample,
+      detail:'未交日期 ' + m.date, status:mDays >= 1 ? '未交 · 已 ' + mDays + ' 天' : '未交 · 今天登记',
+      statusTitle:'登记未交，需补录或催办', badge:snoozeBadgeHtml(amap, 'miss', m.id),
+      actions:openActions +
+        '<button class="btn ghost sm" onclick="alertSnooze(\'miss\',\'' + esc(jsStr(m.id)) + '\')" title="今天不再提醒，明天恢复显示（不解决问题，只是暂缓）">稍后处理</button>' +
+        '<button class="btn ghost sm" onclick="alertShelve(\'' + esc(jsStr(m.id)) + '\')" title="家长侧等暂不可控的情况：长期退出待办，可在已处理事项查看；未交记录本身保留">搁置</button>'
+    });
   };
   const renderLowRow = x => {
     const r = x.rec;
-    return '<div class="todo-item">' +
-      '<div class="grow"><span class="who">' + esc(stuName(r.studentId)) + '</span>' +
-      '<span class="tag mint">' + esc(shortSubject(r.subject || '未指定科目')) + '</span>' +
-      '<span class="tag red">正确率偏低 ' + acc(r) + '%</span>' +
-      (r.sample ? '<span class="tag sample">示例</span>' : '') +
-      (admin ? '<span class="tag sample">归属 ' + esc(ownerName(r.ownerId)) + '</span>' : '') +
-      snoozeBadgeHtml(amap, 'lowAcc', x.refKey) +
-      '<div style="font-size:13px;color:var(--ink2)">' + r.date + ' 作业，错题 ' + (r.total-r.correct) + ' 道，建议安排订正</div></div>' +
-      (admin ? todayRecordButton('lowAcc', x.refKey, r.studentId, r.subject) : '<button class="btn mint sm" onclick="gotoCorrect(\'' + esc(jsStr(r.studentId)) + '\')">录入订正</button>') +
-      '<button class="btn ghost sm" onclick="alertSnooze(\'lowAcc\',\'' + esc(jsStr(x.refKey)) + '\')">稍后处理</button>' +
-      '<button class="btn ghost sm" onclick="alertDone(\'lowAcc\',\'' + esc(jsStr(x.refKey)) + '\')">完成</button>' +
-      '</div>';
+    return renderEntry({
+      name:stuName(r.studentId), subject:r.subject, ownerId:r.ownerId, sample:r.sample,
+      detail:r.date + ' 作业，错题 ' + (r.total-r.correct) + ' 道，建议安排订正',
+      status:'正确率偏低 ' + acc(r) + '%', badge:snoozeBadgeHtml(amap, 'lowAcc', x.refKey),
+      actions:(admin ? todayRecordButton('lowAcc', x.refKey, r.studentId, r.subject) :
+        '<button class="btn mint sm" onclick="gotoCorrect(\'' + esc(jsStr(r.studentId)) + '\')">录入订正</button>') +
+        '<button class="btn ghost sm" onclick="alertSnooze(\'lowAcc\',\'' + esc(jsStr(x.refKey)) + '\')">稍后处理</button>' +
+        '<button class="btn ghost sm" onclick="alertDone(\'lowAcc\',\'' + esc(jsStr(x.refKey)) + '\')">完成</button>'
+    });
   };
-  // 逾期行（科目级）：「欠 N 次 · M 天没动静」；操作 = 去录入 / 稍后 / 完成
-  const renderOverdueRow = x =>
-    '<div class="todo-item">' +
-    '<div class="grow"><span class="who">' + esc(x.st.name) + '</span>' +
-    '<span class="tag mint">' + esc(shortSubject(x.sub)) + '</span>' +
-    '<span class="tag red">逾期</span>' +
-    (admin ? '<span class="tag sample">归属 ' + esc(ownerName(x.st.ownerId)) + '</span>' : '') +
-    snoozeBadgeHtml(amap, 'planStall', x.refKey) +
-    '<div style="font-size:13px;color:var(--ink2)">「' + esc(shortSubject(x.sub)) + '」欠 ' + x.owed + ' 次 · ' + x.days + ' 天没动静（应完成 ' + x.st.subjPlans[x.sub] + ' 次）</div></div>' +
-    (admin ? todayRecordButton('overdue', x.refKey, x.st.id, x.sub) : '<button class="btn mint sm" onclick="gotoPlanEntry(\'' + esc(jsStr(x.st.id)) + '\',\'' + esc(jsStr(x.sub)) + '\')">去录入</button>') +
-    '<button class="btn ghost sm" onclick="alertSnooze(\'planStall\',\'' + esc(jsStr(x.refKey)) + '\')">稍后处理</button>' +
-    '<button class="btn ghost sm" onclick="alertDone(\'planStall\',\'' + esc(jsStr(x.refKey)) + '\')">完成</button>' +
-    '</div>';
+  const renderOverdueRow = x => renderEntry({
+    name:x.st.name, subject:x.sub, ownerId:x.st.ownerId,
+    detail:'欠 ' + x.owed + ' 次 · ' + x.days + ' 天没动静（应完成 ' + x.st.subjPlans[x.sub] + ' 次）',
+    status:'逾期', badge:snoozeBadgeHtml(amap, 'planStall', x.refKey),
+    actions:(admin ? todayRecordButton('overdue', x.refKey, x.st.id, x.sub) :
+      '<button class="btn mint sm" onclick="gotoPlanEntry(\'' + esc(jsStr(x.st.id)) + '\',\'' + esc(jsStr(x.sub)) + '\')">去录入</button>') +
+      '<button class="btn ghost sm" onclick="alertSnooze(\'planStall\',\'' + esc(jsStr(x.refKey)) + '\')">稍后处理</button>' +
+      '<button class="btn ghost sm" onclick="alertDone(\'planStall\',\'' + esc(jsStr(x.refKey)) + '\')">完成</button>'
+  });
 
   const groups = [
     { key:'miss', label:'未交', sub:'登记了「未交」的作业，补录或删除后出清；家长侧暂不可控可搁置', rows:missRows, render:renderMissRow,
@@ -291,6 +293,10 @@ function renderToday(){
 
   let html = '';
   const active = groups.find(g=>g.key===todayExpandKey);
+  document.getElementById('today-search-box').hidden = !active?.rows.length;
+  const searchInput = document.getElementById('today-search');
+  const searchValue = active ? todayQuery[active.key] || '' : '';
+  if(searchInput.value !== searchValue) searchInput.value = searchValue;
   if(active && !active.rows.length){
     html = '<div class="today-grp" id="today-grp-' + active.key + '"><p class="today-empty" role="status">当前没有需要处理的「' +
       active.label + '」事项。</p></div>';
@@ -330,9 +336,8 @@ function renderToday(){
     const summaryHtml = hasConditions ? '<span class="today-filter-summary">' +
       (owner!=='all' ? '已选 <b>' + esc(ownerName(owner)) + '</b> <b>' + selectedCount + '</b> 条' : '') +
       (query ? (owner!=='all' ? ' · ' : '') + '当前搜索匹配 <b>' + filtered.total + '</b> 条' : '') + '</span>' : '';
-    const filterHtml = ownerHtml + '<div class="today-filter">' +
-      '<input id="today-search-' + active.key + '" class="today-search" value="' + esc(todayQuery[active.key] || '') + '" placeholder="搜索学生或科目" aria-label="搜索学生或科目" oninput="todaySearchSet(\'' + active.key + '\',this.value)">' + summaryHtml +
-      (hasConditions ? '<button type="button" class="btn ghost sm" onclick="todayClearFilters(\'' + active.key + '\')">清除条件</button>' : '') + '</div>';
+    const filterHtml = ownerHtml + (hasConditions ? '<div class="today-filter">' + summaryHtml +
+      '<button type="button" class="btn ghost sm" onclick="todayClearFilters(\'' + active.key + '\')">清除条件</button></div>' : '');
     const pagerHtml = '<div class="today-pager"><span class="pager-meta" id="today-page-meta-' + active.key + '" aria-live="polite">第 ' + filtered.start + '–' + filtered.end + ' 条 / 共 ' + filtered.total + ' 条</span>' +
       '<label>每页 <select id="today-size-' + active.key + '" onchange="todayPageSizeSet(\'' + active.key + '\',this.value)">' +
       '<option value="20"' + (filtered.pageSize===20?' selected':'') + '>20</option><option value="50"' + (filtered.pageSize===50?' selected':'') + '>50</option></select> 条</label>' +
@@ -340,7 +345,7 @@ function renderToday(){
       '<span class="pager-page">第 ' + filtered.page + ' / ' + filtered.pages + ' 页</span>' +
       '<button type="button" class="btn ghost sm" id="today-next-' + active.key + '" onclick="todayPageGo(\'' + active.key + '\',1)"' + (filtered.page>=filtered.pages?' disabled':'') + '>下一页</button></div>';
     html = '<div class="today-grp" id="today-grp-' + active.key + '">' +
-      '<div class="today-grp-head" id="today-group-head-' + active.key + '" tabindex="0"><b>' + active.label + '</b><span class="grp-sub">' + active.sub + '</span></div>' +
+      '<div class="today-grp-head" id="today-group-head-' + active.key + '" tabindex="0"><span class="grp-sub">' + active.sub + '</span></div>' +
       '<div class="today-grp-body">' + filterHtml +
       (filtered.rows.length ? filtered.rows.map(active.render).join('') : '<div class="today-empty">没有符合当前筛选条件的事项，请调整条件或清除筛选。</div>') +
       pagerHtml + '</div></div>';
@@ -365,12 +370,18 @@ function renderToday(){
     return !(st && st.archived);  // 已归档学生的未交不计入待办统计
   }).length;
   const avgAcc = recentGraded.length ? Math.round(recentGraded.reduce((s,r)=>s+acc(r),0)/recentGraded.length) : null;
+  const metric = (label, value, note) => '<div class="quick"><div class="lbl">' + label + '</div>' +
+    '<div class="quick-value"><span class="num">' + value + '</span>' +
+    (note ? '<span class="quick-note">' + note + '</span>' : '') + '</div></div>';
   document.getElementById('quick-grid').innerHTML =
-    '<div class="quick"><div class="num">' + countStudentGroups(activeStudents()) + '</div><div class="lbl">在服务学生</div></div>' +
-    '<div class="quick"><div class="num">' + todayRecs + '</div><div class="lbl">今日作业记录<span class="quick-note">按作业日期</span></div></div>' +
-    '<div class="quick"><div class="num">' + (avgAcc===null?'—':avgAcc+'%') + '</div><div class="lbl">近7天平均正确率</div></div>' +
-    '<div class="quick"><div class="num" style="color:' + (unresolved?'var(--red)':'var(--mint-d)') + '">' + unresolved + '</div><div class="lbl">未补交总数</div></div>';
+    metric('在服务学生', countStudentGroups(activeStudents())) +
+    metric('今日作业记录', todayRecs, '按作业日期') +
+    metric('近7天平均正确率', avgAcc===null?'—':avgAcc+'%') +
+    metric('未补交总数', unresolved);
 }
+document.getElementById('today-search').addEventListener('input', e=>{
+  if(todayExpandKey) todaySearchSet(todayExpandKey, e.target.value);
+});
 document.getElementById('today-cats').addEventListener('keydown', e=>{
   if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
   const tabs = Array.from(e.currentTarget.children);

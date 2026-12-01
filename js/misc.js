@@ -220,6 +220,7 @@ function switchTab(name, scrollTop){
   const as = document.getElementById('alumni-search'); if(as) as.value = '';
   document.querySelectorAll('.nav-btn,.tab-btn').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
   document.querySelectorAll('.tab-pane').forEach(p=>p.classList.toggle('active', p.id==='pane-'+name));
+  document.getElementById('today-overview').hidden = name !== 'today';
   const pt = document.getElementById('page-title');  // DOM 桩下为桩元素，赋值静默安全
   if(pt) pt.textContent = TAB_TITLES[name] || TAB_TITLES.today;
   renderTodayHeader();

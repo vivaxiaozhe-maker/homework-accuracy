@@ -452,7 +452,7 @@ function renderTodayHeader(){
   document.getElementById('today-sync-time').textContent = lastUpdated;
   const btn = document.getElementById('today-refresh');
   btn.disabled = todayRefreshingUser === currentUser;
-  btn.textContent = btn.disabled ? '刷新中…' : '刷新';
+  document.getElementById('today-refresh-text').textContent = btn.disabled ? '刷新中…' : '刷新';
 }
 async function refreshTodaySnapshot(){
   const user = currentUser;

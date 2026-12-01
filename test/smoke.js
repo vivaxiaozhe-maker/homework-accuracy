@@ -182,7 +182,7 @@ function ok(cond, name){
     && accGrp.indexOf('助教<span class="cnt">') < accGrp.indexOf('销售<span class="cnt">'), '组序：教务管理员 → 助教 → 销售');
   ok(/教务管理员<span class="cnt">1 个账号/.test(accGrp) && /助教<span class="cnt">3 个账号/.test(accGrp)
     && /销售<span class="cnt">1 个账号/.test(accGrp), '分组数量正确（教务 1 / 助教 3 / 销售 1）');
-  ok(html.indexOf('id="login-ver">v1.16.10') !== -1, '登录页版本号升至 v1.16.10');
+  ok(html.indexOf('id="login-ver">v1.17.0') !== -1, '登录页版本号升至 v1.17.0');
 
   /* ---- 账号删除（v1.9.2 NEW-01，mock 与 API 同规则）：tombstone + 阻断式 + 用户名锁定 ---- */
   {
@@ -274,11 +274,13 @@ function ok(cond, name){
   ok(wb.state.students.length === 14, '教务恒为全部数据视角（14 名学生）');
   /* ---- topbar 主标题 = 当前页签名称（随 switchTab 联动；桩元素赋值静默安全） ---- */
   wb.switchTab('stats');
-  ok(documentStub.getElementById('page-title').textContent === '现有学生', '切到现有学生，topbar 标题联动');
+  ok(documentStub.getElementById('page-title').textContent === '现有学生'
+    && documentStub.getElementById('today-overview').hidden, '切到现有学生时切换标题并隐藏首页指标');
   wb.switchTab('accounts');
   ok(documentStub.getElementById('page-title').textContent === '账号管理', '切到账号管理，topbar 标题联动');
   wb.switchTab('today');
-  ok(documentStub.getElementById('page-title').textContent === '今日概览', '切回今日概览，topbar 标题联动');
+  ok(documentStub.getElementById('page-title').textContent === '今日概览'
+    && !documentStub.getElementById('today-overview').hidden, '切回今日概览恢复标题和首页指标');
 
   /* ---- 科目管理（mock）：教务可见、一级可增删改、内部输入弹窗、整体保存→localStorage 覆盖、联动更新、删除二次确认 ---- */
   ok(documentStub.getElementById('subj-mgmt-card').style.display !== 'none', '教务端显示科目管理卡片');
@@ -888,9 +890,9 @@ function ok(cond, name){
   wb.pool.planRequests = []; wb.pool.alertActions = []; wb.refreshView();
   vm.runInContext("todayExpandKey=null;todayTaFilter={};todayQuery={};renderToday()",ctx);
   const quickText = documentStub.getElementById('quick-grid').innerHTML;
-  ok(quickText.includes('>3</div><div class="lbl">在服务学生') && wb.computeDash().activeStu===3,
+  ok(quickText.includes('<div class="lbl">在服务学生</div><div class="quick-value"><span class="num">3</span>') && wb.computeDash().activeStu===3,
     '首页与看板分别计入跨助教同名档案');
-  ok(quickText.includes('>0</div><div class="lbl">今日作业记录<span class="quick-note">按作业日期') && wb.computeDash().todayRecs===0,
+  ok(quickText.includes('<div class="lbl">今日作业记录</div><div class="quick-value"><span class="num">0</span><span class="quick-note">按作业日期</span>') && wb.computeDash().todayRecs===0,
     '较早日期作业只进入相应日期的统计');
   const tsCount = (key,oid)=>{
     const html = documentStub.getElementById('today-list').innerHTML;
@@ -909,7 +911,8 @@ function ok(cond, name){
     && documentStub.getElementById('today-owner-miss-' + ta2.id).dataset.focused==='1', '点选助教只过滤明细且统计不变并恢复焦点');
   vm.runInContext("todaySearchSet('miss','无匹配关键词')",ctx);
   ok(tsCount('miss','all')===4 && tsCount('miss',ta1.id)===2
-    && documentStub.getElementById('today-list').innerHTML.indexOf('当前搜索匹配 <b>0</b> 条')!==-1, '搜索只改变匹配数不让其他统计归零');
+    && documentStub.getElementById('today-list').innerHTML.indexOf('当前搜索匹配 <b>0</b> 条')!==-1
+    && documentStub.getElementById('today-search').value==='无匹配关键词', '页头搜索同步搜索词，匹配变化不改变助教统计');
   vm.runInContext("todayClearFilters('miss');todayCatGo('overdue')",ctx);
   ok(tsCount('overdue','all')===2 && tsCount('overdue',ta1.id)===2, '逾期统计按学生乘科目事项计数');
   vm.runInContext("todayCatGo('lowAcc')",ctx);
@@ -1306,8 +1309,8 @@ function ok(cond, name){
   wb.doLogout();
 
   /* ---- 侧栏脚注按运行模式区分 + 带版本号：mock 保持「演示环境」静态文案（API 模式覆盖见 e2e 断言） ---- */
-  ok(html.indexOf('id="side-foot">演示环境 · 数据暂存本机 · v1.16.10') !== -1
-    && documentStub.getElementById('side-foot').textContent === '', 'mock 模式侧栏脚注为「演示环境 · 数据暂存本机 · v1.16.10」（未被覆盖）');
+  ok(html.indexOf('id="side-foot">演示环境 · 数据暂存本机 · v1.17.0') !== -1
+    && documentStub.getElementById('side-foot').textContent === '', 'mock 模式侧栏脚注为「演示环境 · 数据暂存本机 · v1.17.0」（未被覆盖）');
 
   /* ---- 转移归属：学生 + 记录 + 未交一并跟随 ---- */
   await wb.doLogin('admin', 'admin456', 'admin');
@@ -1617,7 +1620,7 @@ function ok(cond, name){
     {id:'n02-future', studentId:n02Stu.id, ownerId:ta1.id, date:offDay(10), total:10, correct:1, wrongs:[1,2,3,4,5,6,7,8,9], subject:n02Sub, images:[]}
   ];
   wb.refreshView(); wb.renderToday();
-  const n02Avg = (documentStub.getElementById('quick-grid').innerHTML.match(/<div class="num">([^<]+)<\/div><div class="lbl">近7天平均正确率/)||[])[1];
+  const n02Avg = (documentStub.getElementById('quick-grid').innerHTML.match(/<div class="lbl">近7天平均正确率<\/div><div class="quick-value"><span class="num">([^<]+)<\/span>/)||[])[1];
   ok(n02Avg === '90%', 'N02 今日近7天均分排除未来成绩（90%）');
   vm.runInContext("todayCatGo('lowAcc')", ctx);
   ok(documentStub.getElementById('today-list').innerHTML.indexOf('N02未来生') === -1, 'N02 未来低分不进入今日预警');
@@ -1625,7 +1628,7 @@ function ok(cond, name){
     'N02 未来成绩仍保留在学生明细');
   wb.pool.records = [{id:'n02-only-future', studentId:n02Stu.id, ownerId:ta1.id, date:offDay(10), total:10, correct:1, wrongs:[1], subject:n02Sub, images:[]}];
   wb.refreshView(); wb.renderToday();
-  const n02OnlyAvg = (documentStub.getElementById('quick-grid').innerHTML.match(/<div class="num">([^<]+)<\/div><div class="lbl">近7天平均正确率/)||[])[1];
+  const n02OnlyAvg = (documentStub.getElementById('quick-grid').innerHTML.match(/<div class="lbl">近7天平均正确率<\/div><div class="quick-value"><span class="num">([^<]+)<\/span>/)||[])[1];
   ok(n02OnlyAvg === '—', 'N02 仅有未来成绩时今日均分为 —');
   wb.pool.students = n02SavedStudents;
   wb.pool.records = n02SavedRecords;
@@ -1847,14 +1850,14 @@ function ok(cond, name){
     subjPlans:{'学科 / AP / 统计':4}, subjPlanSetAt:{'学科 / AP / 统计':'2026-08-01'}, subjFirstClass:{'学科 / AP / 统计':'2026-08-01'}});
   wb.refreshView(); wb.renderToday(); wb.renderDashboard();
   ok(documentStub.getElementById('today-list').innerHTML.indexOf('归档测试生') !== -1, '归档前今日待办含该未交记录');
-  const quickBefore = documentStub.getElementById('quick-grid').innerHTML.match(/(\d+)<\/div><div class="lbl">未补交总数/);
+  const quickBefore = documentStub.getElementById('quick-grid').innerHTML.match(/未补交总数<\/div><div class="quick-value"><span class="num">(\d+)<\/span>/);
   ok(wb.computeDash().overdueList.some(x=>x.refKey==='arch-od-stu|学科 / AP / 统计'), '归档前看板逾期名单含该科目（科目级口径）');
   const stuSortKeyBackup = zzmMiss.resolved;
   zzmStu.archived = true;
   wb.pool.students.find(s=>s.id==='arch-od-stu').archived = true;
   wb.refreshView(); wb.renderToday(); wb.renderDashboard();
   ok(documentStub.getElementById('today-list').innerHTML.indexOf('归档测试生') === -1, '归档后今日待办不再显示该未交');
-  const quickAfter = documentStub.getElementById('quick-grid').innerHTML.match(/(\d+)<\/div><div class="lbl">未补交总数/);
+  const quickAfter = documentStub.getElementById('quick-grid').innerHTML.match(/未补交总数<\/div><div class="quick-value"><span class="num">(\d+)<\/span>/);
   ok(quickBefore && quickAfter && parseInt(quickAfter[1]) === parseInt(quickBefore[1]) - 1, '归档后快速一览未补交计数减一');
   ok(!wb.computeDash().overdueList.some(x=>x.refKey==='arch-od-stu|学科 / AP / 统计'), '归档后看板逾期名单不含该科目');
   ok(zzmMiss.resolved === false && stuSortKeyBackup === false, '归档不改变未交数据本身（留痕可查）');
@@ -1877,7 +1880,9 @@ function ok(cond, name){
   // 品牌层级新结构：侧栏品牌区（主名+副标）、登录页（主名+副标）、title、报告落款，共 ≥4 处「火箭学院」
   ok(html.indexOf('学生作业正确率') === -1 && (allText.match(/火箭学院/g) || []).length >= 4,
     '品牌层级新结构：侧栏/登录页/title/报告落款均为「火箭学院」主品牌，旧名无残留');
-  ok(html.indexOf('<div><b>火箭学院</b><span>学情跟踪平台</span></div>') !== -1, '侧栏品牌区 = 火箭学院主名 + 学情跟踪平台副标');
+  ok(html.includes('class="rail-brand"') && html.includes('src="assets/rocket-logo.jpg" alt="火箭学院 Rocket Academy"')
+    && html.includes('<span>学情跟踪平台</span>') && fs.existsSync(path.join(__dirname, '..', 'assets/rocket-logo.jpg')),
+    '侧栏展示官方火箭学院标识与学情跟踪平台副标');
   ok(html.indexOf('<div><b>火箭学院</b><span>学情跟踪平台 · 内部工作台</span></div>') !== -1, '登录页品牌 = 火箭学院主名 + 学情跟踪平台副标');
   ok(html.indexOf('<h1 id="page-title">今日概览</h1>') !== -1, 'topbar 主标题改为当前页签名称（默认今日概览）');
   // 首次设置已写 subjPlanSetAt（plan-flow 段落中首次设置 10 次）
@@ -2337,12 +2342,14 @@ function ok(cond, name){
     && html.indexOf('id="stu-search"') < html.indexOf('id="stu-list"'), '搜索框位于图表与学生明细之间');
   // 今日概览卡序：快速一览在「今天要处理」之前
   ok(html.indexOf('id="quick-grid"') < html.indexOf('id="today-list"'), '快速一览放在今天要处理之前');
-  /* ---- 页头设计（v1.9.2）：topbar 改版为小书本图标 + 页签标题 + 动态日期 + 暖金竖线标语 ---- */
-  ok(html.indexOf('class="tb-book"') !== -1 && html.indexOf('assets/book-icon.svg') !== -1
-    && html.indexOf('class="tb-date"') !== -1, '页头含小书本图标与动态日期区');
+  /* ---- 新版首页页头：动态日期、等宽指标与本地教研照片 ---- */
+  ok(html.includes('class="page-head"') && html.includes('class="tb-date"')
+    && html.includes('id="today-overview"'), '共用页头保留动态日期与首页指标区');
   ok(html.indexOf('class="illus"') === -1 && html.indexOf('date-pill') === -1, '旧版学习插画与日期胶囊已移除');
-  ok(allText.indexOf('header-pages.svg') !== -1 && allText.indexOf('.tb-book') !== -1
-    && /border-left:3px solid var\(--amber\)/.test(allText), '页头书页装饰背景与暖金竖线标语样式存在');
+  ok(allText.includes('.page-head:has(.today-overview:not([hidden]))::before')
+    && allText.includes('url("../assets/today-study-desk.jpg")')
+    && fs.existsSync(path.join(__dirname, '..', 'assets/today-study-desk.jpg')),
+    '教研照片跟随首页指标显示并通过本地文件提供');
   ok(/^\d{4}-\d{2}-\d{2} · 周[一二三四五六日]$/.test(documentStub.getElementById('today-str').textContent),
     '页头动态日期渲染（YYYY-MM-DD · 周X）');
   // 明细倒序：最新创建的学生排最前（id 为时间戳基底 base36；长度主导大小，补长后缀确保最新）
