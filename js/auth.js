@@ -237,12 +237,12 @@ function renderPushDeliveries(r){
   list.innerHTML = items.map(it=>{
     const statusText = PUSH_DELIVERY_LABEL[it.status] || it.status;
     const kindText = PUSH_DELIVERY_KIND[it.kind] || it.kind;
-    const cls = it.status === 'sent' ? 'mint' : (it.status === 'error' ? 'red' : 'amber');
+    const cls = {sent:' mint',error:' red',rate_limited:' amber'}[it.status] || '';
     return '<div class="push-delivery-item"><div class="grow">' +
-      '<span class="tag ' + cls + '">' + esc(statusText) + '</span>' +
+      '<span class="tag' + cls + '">' + esc(statusText) + '</span>' +
       '<b>' + esc(it.studentName) + '</b> ' +
-      (it.subject ? '<span class="tag mint">' + esc(shortSubject(it.subject)) + '</span>' : '') +
-      '<span class="tag sample">' + (it.manual ? '手动' : '自动') + '</span>' +
+      (it.subject ? '<span class="tag">' + esc(shortSubject(it.subject)) + '</span>' : '') +
+      '<span class="tag">' + (it.manual ? '手动' : '自动') + '</span>' +
       '<div class="hint">' + esc(kindText) + ' · ' + esc(it.recipient || '—') + ' · ' + esc(formatPushDeliveryTime(it.createdAt)) +
       ' · 操作人 ' + esc(it.actorName || '系统') + (it.reason ? ' · ' + esc(it.reason) : '') + '</div></div>' +
       '<button type="button" class="btn ghost sm" onclick="pushDeliveryGoto(\'' + esc(jsStr(it.studentId)) + '\',\'' + esc(jsStr(it.subject || '')) + '\')">定位学生</button></div>';
@@ -1163,19 +1163,19 @@ function renderAccounts(){
     const isSelf = currentUser && u.id===currentUser.id;
     return '<div class="acct-row">' +
       '<div class="grow"><b>' + esc(u.name) + '</b> ' +
-      '<span class="tag ' + (u.role==='admin'?'amber':'mint') + '">' + (u.role==='admin'?'教务':(u.role==='sales'?'销售':'助教')) + '</span>' +
-      (u.disabled ? ' <span class="tag red">已停用</span>' : '') +
-      (u.mustChangePwd ? ' <span class="tag sample">待改密</span>' : '') +
-      (isSelf ? ' <span class="tag sample">当前登录</span>' : '') +
+      '<span class="tag">' + (u.role==='admin'?'教务':(u.role==='sales'?'销售':'助教')) + '</span>' +
+      (u.disabled ? ' <span class="tag">已停用</span>' : '') +
+      (u.mustChangePwd ? ' <span class="tag amber">待改密</span>' : '') +
+      (isSelf ? ' <span class="tag">当前登录</span>' : '') +
       // 学生数口径（v1.7.1）：在服务数 + 有归档时补「含归档 M」
       '<div class="hint" style="margin-top:2px">账号 ' + esc(u.username) + ' · 学生 ' + stuCnt + ' 人' +
       (archCnt > 0 ? '（含归档 ' + archCnt + '）' : '') + ' · 创建于 ' + esc((u.createdAt||'-').slice(0,10)) + '</div>' +
       '</div>' +
       (u.role==='ta' || u.role==='sales'
-        ? '<button class="btn ghost sm" onclick="resetUserPwd(\'' + esc(jsStr(u.id)) + '\')">重置密码</button>' +
-          '<button class="btn ' + (u.disabled?'mint':'danger') + ' sm" onclick="toggleUser(\'' + esc(jsStr(u.id)) + '\')">' + (u.disabled?'启用':'停用') + '</button>' +
-          // 删除入口（v1.8.1 NEW-01）：仅已停用账号；红字 ghost 与「启用」mint 实色明确区分，防误点
-          (u.disabled ? '<button class="btn ghost sm" style="color:var(--red)" onclick="deleteUserAccount(\'' + esc(jsStr(u.id)) + '\')" title="永久删除该账号（用户名不可再注册，业务数据保留）">删除</button>' : '')
+        ? '<div class="acct-actions"><button class="btn ghost sm" onclick="resetUserPwd(\'' + esc(jsStr(u.id)) + '\')">重置密码</button>' +
+          '<button class="btn ghost sm" onclick="toggleUser(\'' + esc(jsStr(u.id)) + '\')">' + (u.disabled?'启用':'停用') + '</button>' +
+          (u.disabled ? '<button class="btn ghost sm acct-delete" onclick="deleteUserAccount(\'' + esc(jsStr(u.id)) + '\')" title="永久删除该账号（用户名不可再注册，业务数据保留）">删除</button>' : '') +
+          '</div>'
         : '') +
       '</div>';
   };
@@ -1383,7 +1383,6 @@ function visibleAuditLogs(){
   if(currentUser.role==='admin') return logs;
   return logs.filter(l=>l.userId===currentUser.id || (l.ownerId && l.ownerId===currentUser.id));  // 助教
 }
-const AUDIT_TYPE_BADGE = {record:'mint', missed:'red', plan:'amber', student:'sample', account:'sample', auth:'sample', data:'sample'};
 function auditRowHtml(l){
   // userName/role 为 null 的多为系统动作（微信回调等，如「家长绑定被拒」），显示系统徽章，不再出现 null
   const whoHtml = l.userName
@@ -1393,7 +1392,7 @@ function auditRowHtml(l){
   return '<div class="audit-row">' +
     '<span class="audit-ts">' + esc(l.ts.slice(5,16)) + '</span>' +
     '<span class="audit-user">' + whoHtml + '</span>' +
-    '<span class="tag ' + (AUDIT_TYPE_BADGE[l.targetType] || 'sample') + '">' + esc(l.action) + '</span>' +
+    '<span class="tag audit-action">' + esc(l.action) + '</span>' +
     '<span class="audit-target">' + esc(l.targetDesc) + '</span>' +
     (l.detail ? '<div class="audit-detail">' + esc(l.detail) + '</div>' : '') +
     '</div>';
