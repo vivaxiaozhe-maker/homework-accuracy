@@ -276,21 +276,23 @@ function pushDeliveryGoto(studentId, subject){
   const returnBtn = document.getElementById(st.archived ? 'push-return-alumni' : 'push-return-stats');
   if(returnBtn) returnBtn.style.display = '';
   slotEdit = null; mockEdit = null; addSubjGid = null;
-  quickEntry = validSubject ? {gid:st.id, subject:subject} : null;
+  quickEntry = validSubject && subject ? {gid:st.id, subject:subject} : null;
   if(st.archived){
-    stuSelectedId = null;
+    alumniSelectedId = st.id;
     switchTab('alumni');
     alumniRange = 'all'; alumniQuery = st.name; alumniTaFilter = st.ownerId; alumniLetters = [];
     const inp = document.getElementById('alumni-search'); if(inp) inp.value = st.name;
     renderAlumni();
+    revealStudentWorkspace('alumni');
     return;
   }
   stuSelectedId = st.id;
-  quickEntry = validSubject ? {gid:st.id, subject:subject} : null;
+  quickEntry = validSubject && subject ? {gid:st.id, subject:subject} : null;
   switchTab('stats');
   stuQuery = st.name; stuTaFilter = st.ownerId;
   const inp = document.getElementById('stu-search'); if(inp) inp.value = st.name;
   renderStats();
+  revealStudentWorkspace();
 }
 function pushDeliveryReturn(){
   const ctx = pushDeliveryReturnContext;
@@ -646,6 +648,13 @@ function restoreGroup(ids){
 let alumniQuery = '';
 let alumniRange = 'all';
 let alumniTaFilter = 'all';
+let alumniSelectedId = null;
+function selectAlumniWorkspace(id){
+  alumniSelectedId = id;
+  if(quickEntry && quickEntry.gid!==id){ quickEntry = null; slotEdit = null; }
+  renderAlumni();
+  revealStudentWorkspace('alumni');
+}
 function setAlumniRange(v){ alumniRange = v; renderAlumni(); }
 function setAlumniTaFilter(v){ alumniTaFilter = v; renderAlumni(); }
 function alumniFilterMetaHtml(count){
@@ -656,13 +665,14 @@ function alumniFilterMetaHtml(count){
   if(alumniLetters.length) parts.push('首字母 ' + alumniLetters.join('/'));
   if(taFiltered) parts.push('助教 ' + esc(ownerName(alumniTaFilter)));
   if(alumniRange==='30d') parts.push('近 30 天归档');
-  return '命中 <b>' + count + '</b> 个历史学生 · 筛选中：' + parts.join(' + ') +
-    ' <span class="sub-chip" tabindex="0" style="margin-left:6px" onclick="clearAlumniFilters()">清除</span>';
+  return '<span class="student-filter-summary">命中 <b>' + count + '</b> 个历史学生 · 筛选中：' + parts.join(' + ') + '</span>' +
+    ' <button type="button" class="btn ghost sm" onclick="clearAlumniFilters()">清除条件</button>';
 }
 function clearAlumniFilters(){
   alumniQuery = ''; alumniLetters = []; alumniRange = 'all'; alumniTaFilter = 'all';
   const inp = document.getElementById('alumni-search'); if(inp) inp.value = '';
   renderAlumni();
+  inp?.focus({preventScroll:true});
 }
 document.getElementById('alumni-search').addEventListener('input', function(){
   alumniQuery = this.value.trim();
@@ -670,11 +680,14 @@ document.getElementById('alumni-search').addEventListener('input', function(){
 });
 function renderAlumni(){
   const list = document.getElementById('alumni-list');
-  const groups = [];
+  const groupsByKey = new Map();
   archivedStudents().forEach(s=>{
-    const key = (s.ownerId||'') + '|' + s.name.trim();
-    let g = groups.find(x=>x.key===key);
-    if(!g){ g = {key:key, name:s.name.trim(), ownerId:s.ownerId||'', ids:[], school:'', gradYear:'', sample:false, archivedAt:null, archivedReason:''}; groups.push(g); }
+    const key = studentGroupKey(s);
+    let g = groupsByKey.get(key);
+    if(!g){
+      g = {name:s.name.trim(), ownerId:s.ownerId||'', ids:[], school:'', gradYear:'', sample:false, archivedAt:null, archivedReason:''};
+      groupsByKey.set(key, g);
+    }
     g.ids.push(s.id);
     if(s.sample) g.sample = true;
     if(s.school) g.school = s.school;
@@ -683,24 +696,25 @@ function renderAlumni(){
     if(s.archivedAt && (!g.archivedAt || s.archivedAt > g.archivedAt)) g.archivedAt = s.archivedAt;
     if(s.archivedReason) g.archivedReason = s.archivedReason;
   });
+  const groups = Array.from(groupsByKey.values());
   // 首字母筛选条（所有角色可见；与姓名/学校搜索叠加取交集）
   const alLb = document.getElementById('alumni-letter-bar');
-  if(alLb) alLb.innerHTML = letterBarHtml(alumniLetters, 'alumni');
+  renderStudentFilter(alLb, letterBarHtml(alumniLetters, 'alumni'));
   // 归档时间范围筛选 chip 选中态同步
-  const ar30 = document.getElementById('alumni-range-30d');
-  if(ar30){
-    ar30.classList.toggle('active', alumniRange==='30d');
-    document.getElementById('alumni-range-all').classList.toggle('active', alumniRange==='all');
-  }
+  ['30d','all'].forEach(range=>{
+    const button = document.getElementById('alumni-range-' + range);
+    button.classList.toggle('active', alumniRange===range);
+    button.setAttribute?.('aria-pressed', String(alumniRange===range));
+  });
   const alumniTaBox = document.getElementById('alumni-ta-filter');
   if(alumniTaBox){
     if(!isAdminView()){
       alumniTaBox.innerHTML = '';
     } else {
       const tas = getUsersCache().filter(u=>u.role==='ta');
-      alumniTaBox.innerHTML = '<label class="stu-ta-select-label">负责助教 <select id="alumni-ta-select" onchange="setAlumniTaFilter(this.value)">' +
+      renderStudentFilter(alumniTaBox, '<label class="stu-ta-select-label">负责助教 <select id="alumni-ta-select" data-filter-focus="owner" onchange="setAlumniTaFilter(this.value)">' +
         '<option value="all">全部助教</option>' + tas.map(u=>'<option value="' + esc(u.id) + '"' + (alumniTaFilter===u.id?' selected':'') + '>' +
-          esc(u.name) + (u.disabled?'（已停用）':'') + '</option>').join('') + '</select></label>';
+          esc(u.name) + (u.disabled?'（已停用）':'') + '</option>').join('') + '</select></label>');
     }
   }
   // 姓名/学校搜索 + 首字母 + 助教 + 归档时间范围叠加过滤
@@ -726,96 +740,102 @@ function renderAlumni(){
       : '<p class="hint">没有匹配「' + esc(alumniQuery) + '」的历史学生。</p>';
     return;
   }
-  if(!groups.length){
-    list.innerHTML = '<p class="hint empty-tip"><svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="5" y="7" width="38" height="34" rx="6" fill="#F0F8F4"/><path d="M24 15v21M24 15c-2.5-2.8-6-3.8-10-3.8v21c4 0 7.5 1 10 3.8 2.5-2.8 6-3.8 10-3.8v-21c-4 0-7.5 1-10 3.8z" stroke="#5FB89A" stroke-width="2.2" stroke-linejoin="round"/></svg>暂无历史学生。学生毕业或结课后，可在「现有学生」明细卡中转为历史学生。</p>';
-    return;
-  }
   if(!filtered.length){
-    list.innerHTML = '<p class="hint">没有匹配「' + esc(alumniQuery) + '」的历史学生。</p>';
+    const emptyText = !groups.length ? '暂无历史学生。'
+      : alumniQuery ? '没有匹配「' + esc(alumniQuery) + '」的历史学生。'
+      : '当前筛选条件下没有历史学生。';
+    renderStudentWorkspace(list, 'alumni', '<p class="student-empty">' + emptyText + '</p>', 0, '');
     return;
   }
-  list.innerHTML = filtered.map(g=>{
-    const recs = state.records.filter(r=>g.ids.includes(r.studentId)).sort((a,b)=>a.date<b.date?-1:1);
-    const misses = state.missed.filter(m=>g.ids.includes(m.studentId));
-    const openMiss = misses.filter(m=>!m.resolved);
-    const s = {id:g.ids[0], name:g.name, sample:g.sample};
-
-    // 趋势迷你折线（最近 8 次正常成绩；无作业计完成但不产生评分点）
-    const gradedHistory = gradedRecs(recs);
-    const lastGraded = lastGradedRec(recs);
-    let trend = '<span class="hint">' + (recs.length && !gradedHistory.length ? '暂无评分记录' : '暂无记录') + '</span>';
-    if(gradedHistory.length){
-      const last = gradedHistory.slice(-8);
-      const pts = last.map((r,i)=>{
-        const x = 6 + i*(108/Math.max(1,last.length-1 || 1));
-        const y = 34 - acc(r)*0.28;
-        return x.toFixed(1) + ',' + y.toFixed(1);
-      }).join(' ');
-      trend = '<svg width="120" height="40" viewBox="0 0 120 40"><polyline points="' + pts + '" fill="none" stroke="#5FB89A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    }
-
-    // 分科目统计（含手动添加的学习科目），点击徽章可查看打卡情况（只读）
-    const subMap = {};
-    recs.forEach(r=>{ const k = r.subject || '未指定'; (subMap[k]=subMap[k]||[]).push(r); });
-    const orderedSubjects = [];
-    const _seen = new Set();
-    recs.forEach(r=>{ const k = r.subject || '未指定'; if(!_seen.has(k)){ _seen.add(k); orderedSubjects.push(k); } });
-    g.ids.forEach(id=>{
-      const stu = state.students.find(x=>x.id===id);
-      if(stu && stu.subjects) stu.subjects.forEach(sub=>{ if(!_seen.has(sub)){ _seen.add(sub); orderedSubjects.push(sub); } });
-    });
-    let subHtml = '';
-    if(orderedSubjects.length){
-      subHtml = '<div class="sub-acc">' + orderedSubjects.map(k=>{
-        const arr = subMap[k] || [];
-        const arrG = gradedRecs(arr);  // 徽章正确率排除无作业（次数含无作业——计入已完成）
-        const sa = arrG.length ? Math.round(arrG.reduce((x,r)=>x+acc(r),0)/arrG.length) : null;
-        const isActive = quickEntry && g.ids.includes(quickEntry.gid) && quickEntry.subject===k;
-        const repStuCmt = state.students.find(x=>x.id===s.id);
-        const hasCmt = !!(repStuCmt && repStuCmt.subjComments && repStuCmt.subjComments[k]);
-        const planCnt = (repStuCmt && repStuCmt.subjPlans && repStuCmt.subjPlans[k]) || null;
-        const mockSt = (repStuCmt && repStuCmt.mock && repStuCmt.mock[k]) || {};
-        const mockDate = mockSt.date || '';
-        const mockScore = (mockSt.score!==undefined && mockSt.score!==null && mockSt.score!=='') ? mockSt.score : null;
-        const omc = unresolvedMissCount(g.ids, k);  // v1.9.0：角标 = 未交未处理次数（不再叫逾期）
-        return '<span class="sub-chip' + (isActive?' active':'') + '" tabindex="0" onclick="toggleQuickEntry(\'' + esc(jsStr(s.id)) + '\',\'' + esc(jsStr(k)) + '\')" title="点击查看该科目打卡情况、评语与模考">' +
-          '<span class="sub-name">' + esc(shortSubject(k)) + '</span>' +
-          (omc>=2 ? '<span class="sub-alert" title="该科目有 ' + omc + ' 次未交作业未处理">!</span>' : '') +
-          (hasCmt ? '<span class="sub-cmt-dot" title="已有老师评语"></span>' : '') +
-          (mockDate ? (isMockExpired(mockDate)
-            ? '<span class="mock-tag expired" title="预约日期已过（' + esc(mockDate) + '），可修改日期或取消预约">已过期·' + esc(mockDate.slice(5)) + '</span>'
-            : '<span class="mock-tag booked" title="已预约 ' + esc(mockDate) + ' 模考">约</span>') : '') +
-          (mockScore!==null ? '<span class="mock-tag score" title="结课模考分数">模考 ' + esc(mockScore) + '</span>' : '') +
-          (sa !== null ? '<span class="acc-badge ' + accClass(sa) + '">' + sa + '%</span>' : '<span class="acc-badge" style="background:var(--cream2);color:var(--ink2)">' + (arr.length ? '—' : '未录入') + '</span>') +
-          '<span class="sub-cnt" title="' + (planCnt!==null ? '已完成 ' + arr.length + ' 次，应完成 ' + planCnt + ' 次' : '已录入 ' + arr.length + ' 次') + '">' + (planCnt!==null ? arr.length + '/' + planCnt : arr.length) + ' 次</span></span>';
-      }).join('') + '</div>';
-    }
-
-    // 未交记录（只读展示）
-    const missHtml = '<div style="font-size:13px;color:var(--ink2);margin-top:6px">历史未交 <b style="color:var(--red)">' + misses.length + '</b> 次' +
-      (openMiss.length
-        ? '（含 ' + openMiss.length + ' 次未处理：' + openMiss.map(m=>m.date + (m.subject ? '（' + esc(shortSubject(m.subject)) + '）' : '')).join('、') + '）'
-        : '（均已处理）') + '</div>';
-
-    return '<div class="stu-card">' +
-      '<div class="stu-head"><div class="avatar">' + esc(g.name.slice(0,1)) + '</div>' +
-      '<div class="grow"><b>' + esc(g.name) + '</b>' +
-      (g.school ? ' <span style="font-weight:400;font-size:12px;color:var(--ink2)">' + esc(g.school) + '</span>' : '') +
-      (g.gradYear ? ' <span class="tag mint">' + g.gradYear + ' 届</span>' : '') +
-      (g.ids.length>1 ? ' <span class="tag mint">同名合并 ×' + g.ids.length + '</span>' : '') +
-      (g.sample?' <span class="tag sample">示例</span>':'') +
-      (g.archivedAt ? ' <span class="tag sample" title="归档时间">归档于 ' + esc(g.archivedAt.slice(0,10)) + (g.archivedReason ? ' · ' + esc(g.archivedReason) : '') + '</span>' : '') +
-      (isAdminView() ? ' <span class="tag mint owner-tag" tabindex="0" onclick="openTransfer([\'' + g.ids.map(id=>esc(jsStr(id))).join('\',\'') + '\'])" title="归属助教，点击可转移归属">归属：' + esc(ownerName(g.ownerId)) + '<span class="tag-go">›</span></span>' : '') + '</div>' +
-      trend +
-      '</div>' +
-      '<div class="stu-nums"><span>历史作业 <b>' + recs.length + '</b> 次</span><span>未交次数 <b style="color:var(--red)">' + misses.length + '</b></span>' +
-      (recs.length ? '<span>最近正确率 <b>' + (lastGraded ? acc(lastGraded) + '%' : '—') + '</b></span>' : '') +
-      '<span style="margin-left:auto"><button class="btn ghost sm" onclick="restoreGroup([\'' + g.ids.map(id=>esc(jsStr(id))).join('\',\'') + '\'])">恢复为现有学生</button></span></div>' +
-      subHtml +
-      (quickEntry && g.ids.includes(quickEntry.gid) ? qePanelHtml() : '') +
-      missHtml +
-      '</div>';
+  filtered.sort((a,b)=>(b.archivedAt || '').localeCompare(a.archivedAt || ''));
+  const retained = filtered.find(g=>g.ids.includes(quickEntry?.gid)) || filtered.find(g=>g.ids.includes(alumniSelectedId));
+  const selected = retained || filtered[0];
+  if(!retained) document.getElementById('pane-alumni').classList.remove('student-detail-open');
+  const rows = filtered.map(g=>{
+    const active = g===selected;
+    const archiveMeta = [g.archivedAt?.slice(0,10), g.archivedReason].filter(Boolean).map(esc).join(' · ');
+    return '<button type="button" class="stu-row' + (active?' active':'') + '" aria-pressed="' + active +
+      '" data-workspace-focus="student:' + esc(g.ids[0]) + '" onclick="selectAlumniWorkspace(\'' + esc(jsStr(g.ids[0])) + '\')">' +
+      '<span class="stu-row-main"><span class="stu-row-title"><b>' + esc(g.name) + '</b></span>' +
+      '<span class="stu-row-meta archive-row-meta" title="' + archiveMeta + '">' + (archiveMeta || '归档日期未记录') + '</span></span>' +
+      '<span class="stu-row-go" aria-hidden="true">›</span></button>';
   }).join('');
+  const profileHtml = renderAlumniProfile(selected);
+  renderStudentWorkspace(list, 'alumni', rows, filtered.length, profileHtml);
+}
+function renderAlumniProfile(g){
+  const recs = state.records.filter(r=>g.ids.includes(r.studentId)).sort((a,b)=>a.date<b.date?-1:1);
+  const misses = state.missed.filter(m=>g.ids.includes(m.studentId));
+  const openMiss = misses.filter(m=>!m.resolved);
+  const s = {id:g.ids[0], name:g.name, sample:g.sample};
+
+  const gradedHistory = gradedRecs(recs);
+  const lastGraded = lastGradedRec(recs);
+  const trend = studentTrendHtml(gradedHistory, recs.length ? '暂无评分记录' : '暂无记录');
+
+  // 分科目统计（含手动添加的学习科目），点击徽章可查看打卡情况（只读）
+  const subMap = {};
+  recs.forEach(r=>{ const k = r.subject || '未指定'; (subMap[k]=subMap[k]||[]).push(r); });
+  const orderedSubjects = [];
+  const _seen = new Set();
+  recs.forEach(r=>{ const k = r.subject || '未指定'; if(!_seen.has(k)){ _seen.add(k); orderedSubjects.push(k); } });
+  g.ids.forEach(id=>{
+    const stu = state.students.find(x=>x.id===id);
+    if(stu && stu.subjects) stu.subjects.forEach(sub=>{ if(!_seen.has(sub)){ _seen.add(sub); orderedSubjects.push(sub); } });
+  });
+  let subHtml = '';
+  if(orderedSubjects.length){
+    subHtml = '<div class="sub-acc">' + orderedSubjects.map(k=>{
+      const arr = subMap[k] || [];
+      const arrG = gradedRecs(arr);  // 徽章正确率排除无作业（次数含无作业——计入已完成）
+      const sa = arrG.length ? Math.round(arrG.reduce((x,r)=>x+acc(r),0)/arrG.length) : null;
+      const isActive = quickEntry && g.ids.includes(quickEntry.gid) && quickEntry.subject===k;
+      const repStuCmt = state.students.find(x=>x.id===s.id);
+      const hasCmt = !!(repStuCmt && repStuCmt.subjComments && repStuCmt.subjComments[k]);
+      const planCnt = (repStuCmt && repStuCmt.subjPlans && repStuCmt.subjPlans[k]) || null;
+      const mockSt = (repStuCmt && repStuCmt.mock && repStuCmt.mock[k]) || {};
+      const mockDate = mockSt.date || '';
+      const mockScore = (mockSt.score!==undefined && mockSt.score!==null && mockSt.score!=='') ? mockSt.score : null;
+      const omc = unresolvedMissCount(g.ids, k);  // v1.9.0：角标 = 未交未处理次数（不再叫逾期）
+      return '<button type="button" class="sub-chip' + (isActive?' active':'') +
+        '" aria-expanded="' + !!isActive + '" data-workspace-focus="subject:' + esc(k) +
+        '" onclick="toggleQuickEntry(\'' + esc(jsStr(s.id)) + '\',\'' + esc(jsStr(k)) + '\')" title="点击查看该科目打卡情况、评语与模考">' +
+        '<span class="sub-name">' + esc(shortSubject(k)) + '</span>' +
+        (omc>=2 ? '<span class="sub-alert" title="该科目有 ' + omc + ' 次未交作业未处理">!</span>' : '') +
+        (hasCmt ? '<span class="sub-cmt-dot" title="已有老师评语"></span>' : '') +
+        (mockDate ? (isMockExpired(mockDate)
+          ? '<span class="mock-tag expired" title="预约日期已过（' + esc(mockDate) + '），可修改日期或取消预约">已过期·' + esc(mockDate.slice(5)) + '</span>'
+          : '<span class="mock-tag booked" title="已预约 ' + esc(mockDate) + ' 模考">约</span>') : '') +
+        (mockScore!==null ? '<span class="mock-tag score" title="结课模考分数">模考 ' + esc(mockScore) + '</span>' : '') +
+        (sa !== null ? '<span class="acc-badge ' + accClass(sa) + '">' + sa + '%</span>' : '<span class="acc-badge" style="background:var(--cream2);color:var(--ink2)">' + (arr.length ? '—' : '未录入') + '</span>') +
+        '<span class="sub-cnt" title="' + (planCnt!==null ? '已完成 ' + arr.length + ' 次，应完成 ' + planCnt + ' 次' : '已录入 ' + arr.length + ' 次') + '">' + (planCnt!==null ? arr.length + '/' + planCnt : arr.length) + ' 次</span></button>';
+    }).join('') + '</div>';
+  }
+
+  const groupIds = '[\'' + g.ids.map(id=>esc(jsStr(id))).join('\',\'') + '\']';
+  const tags = (g.ids.length>1 ? '<span class="tag sample">同名合并 ×' + g.ids.length + '</span>' : '') +
+    (g.sample ? '<span class="tag sample">示例</span>' : '');
+  const missText = openMiss.length
+    ? '未处理 ' + openMiss.length + ' 次 · ' + openMiss.map(m=>m.date + (m.subject ? '（' + esc(shortSubject(m.subject)) + '）' : '')).join('、')
+    : (misses.length ? '均已处理' : '暂无历史未交作业');
+  return '<article class="stu-card student-profile">' +
+    '<div class="student-profile-head"><div class="student-identity">' +
+    '<div class="student-name-line"><h2>' + esc(g.name) + '</h2><span class="student-profile-meta">' +
+    [g.school, g.gradYear ? g.gradYear + ' 届' : ''].filter(Boolean).map(esc).join(' · ') + '</span></div>' +
+    '<div class="student-identity-tags"><span class="tag student-readonly">档案只读</span>' + tags +
+    (isAdminView() ? '<span class="tag owner-tag student-owner" tabindex="0" onclick="openTransfer(' + groupIds +
+      ')" title="归属助教，点击可转移归属">归属：' + esc(ownerName(g.ownerId)) + '<span class="tag-go">›</span></span>' : '') + '</div></div>' +
+    '<div class="student-profile-actions"><button type="button" class="btn ghost sm" onclick="restoreGroup(' + groupIds + ')">恢复为现有学生</button></div></div>' +
+    '<dl class="archive-info"><div><dt>归档日期</dt><dd>' + esc(g.archivedAt?.slice(0,10) || '未记录') + '</dd></div>' +
+    '<div><dt>归档原因</dt><dd>' + esc(g.archivedReason || '未记录') + '</dd></div></dl>' +
+    '<div class="stu-nums"><span>历史作业 <b>' + recs.length + '</b> 次</span><span>未交次数 <b' +
+    (misses.length ? ' class="student-attention"' : '') + '>' + misses.length + '</b></span>' +
+    (recs.length ? '<span>最近正确率 <b>' + (lastGraded ? acc(lastGraded) + '%' : '—') + '</b></span>' : '') +
+    '<span class="student-trend-wrap">' + trend + '</span></div>' +
+    subHtml +
+    (quickEntry && g.ids.includes(quickEntry.gid) && quickEntry.subject ? qePanelHtml() : '') +
+    '<details class="qe-fold student-misses"><summary>历史未交 <span>' + misses.length + ' 次</span></summary><p>' + missText + '</p></details>' +
+    '</article>';
 }
 /* 导出内容 = 当前视图数据（助教只导出自己名下；教务全量）+ 当前可见的操作记录 */
 function buildExport(){
@@ -982,7 +1002,7 @@ function enterApp(){
   } else {
     document.getElementById('stu-search').placeholder = '按学生姓名搜索，支持部分匹配，如：林';
   }
-  stuQuery = ''; alumniQuery = '';
+  stuQuery = ''; alumniQuery = ''; alumniSelectedId = null;
   todayExpandKey = null;
   todayCategoryChosen = false;
   refreshView();

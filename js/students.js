@@ -518,6 +518,7 @@ let stuSelectedId = null;
 function setStuTaFilter(v){ stuTaFilter = v; renderStats(); }
 function toggleTaGroup(oid){ stuTaExpanded[oid] = !stuTaExpanded[oid]; renderStats(); }
 function selectStudentWorkspace(gid, subject){
+  if(quickEntry) qeDirtyToast();
   stuSelectedId = gid;
   quickEntry = subject ? {gid:gid,subject:subject} : null;
   slotEdit = null; addSubjGid = null;
@@ -525,23 +526,74 @@ function selectStudentWorkspace(gid, subject){
   renderStats();
   revealStudentWorkspace();
 }
-function revealStudentWorkspace(){
-  const panel = document.getElementById('stu-workspace');
+const studentWorkspaceParts = {
+  stats: { rows:'stu-rows', profile:'stu-workspace', filter:'stu-filter-card', title:'学生明细' },
+  alumni: { rows:'alumni-rows', profile:'alumni-workspace', filter:'alumni-filter-card', title:'历史名单' }
+};
+function revealStudentWorkspace(kind = 'stats'){
+  const {profile, filter} = studentWorkspaceParts[kind];
+  const panel = document.getElementById(profile);
   if(!panel) return;
+  const pane = document.getElementById('pane-' + kind);
+  if(!pane.classList.contains('student-detail-open')) pane.dataset.rosterScroll = window.scrollY || 0;
+  pane.classList.add('student-detail-open');
   panel.focus({preventScroll:true});
-  const stickyHeight = document.getElementById('stu-filter-card').offsetHeight || 0;
+  const stickyHeight = document.getElementById(filter).offsetHeight || 0;
   const top = panel.getBoundingClientRect().top;
   if(top < stickyHeight || top > window.innerHeight - 110) panel.scrollIntoView({block:'start'});
 }
-function focusSelectedStudentRow(){
-  const row = document.querySelector('#stu-rows .stu-row.active');
+function focusSelectedStudentRow(kind = 'stats'){
+  const pane = document.getElementById('pane-' + kind);
+  pane.classList.remove('student-detail-open');
+  if(window.matchMedia?.('(max-width: 900px)').matches){
+    window.scrollTo({top:Number(pane.dataset.rosterScroll || 0),behavior:'auto'});
+  }
+  const row = document.querySelector('#' + studentWorkspaceParts[kind].rows + ' .stu-row.active');
   if(!row) return;
   row.scrollIntoView({block:'nearest'});
   row.focus({preventScroll:true});
 }
+function renderStudentWorkspace(list, kind, rowsHtml, count, profileHtml, selectedRowVisible = !!profileHtml){
+  const {rows, profile, title, filter} = studentWorkspaceParts[kind];
+  const archived = kind==='alumni';
+  const backAction = archived ? "focusSelectedStudentRow('alumni')" : 'focusSelectedStudentRow()';
+  const rosterScroll = list.querySelector?.('.student-roster-scroll')?.scrollTop || 0;
+  const course = list.querySelector?.('.qe-panel[data-course]');
+  const openSections = Array.from(course?.querySelectorAll('details[open]') || [], section=>section.dataset.section);
+  const slotGridScroll = course?.querySelector('.ci-grid,.student-history-grid')?.scrollTop || 0;
+  const focused = document.activeElement;
+  const focusKey = list.contains?.(focused) ? focused.dataset.workspaceFocus : '';
+  const backToday = !archived && todayRecordReturn;
+  list.innerHTML = '<div class="stu-split"><section class="student-roster" aria-labelledby="' + rows + '-title">' +
+    '<div class="student-roster-head"><h2 id="' + rows + '-title">' + title + ' <span>' + count + ' 人</span></h2>' +
+    (selectedRowVisible && !backToday ? '<button type="button" class="btn ghost sm student-find-selected" onclick="' + backAction + '">回到所选学生</button>' : '') +
+    '</div><div class="student-roster-scroll" id="' + rows + '">' + rowsHtml + '</div></section>' +
+    '<section id="' + profile + '" class="stu-workspace" aria-label="' + (archived ? '历史档案' : '学生档案') + '" tabindex="-1">' +
+    (backToday ? '<div class="stu-workspace-nav"><button type="button" class="btn ghost sm" onclick="returnToTodayRecord()">返回今日概览</button></div>' : '') +
+    (profileHtml ? '<button type="button" class="btn ghost sm student-back-list" onclick="' + backAction + '">← 返回名单</button>' + profileHtml
+      : '<div class="stu-workspace-empty"><b>选择一名学生</b><p>从名单选择学生，' + (archived ? '查看归档信息和作业记录。' : '查看完整档案和科目打卡。') + '</p></div>') +
+    '</section></div>';
+  const roster = list.querySelector?.('.student-roster-scroll');
+  if(roster) roster.scrollTop = rosterScroll;
+  const nextCourse = list.querySelector?.('.qe-panel[data-course]');
+  if(nextCourse && nextCourse.dataset.course===course?.dataset.course){
+    nextCourse.querySelectorAll('details[data-section]').forEach(section=>{ section.open = openSections.includes(section.dataset.section); });
+    const grid = nextCourse.querySelector('.ci-grid,.student-history-grid');
+    if(grid) grid.scrollTop = slotGridScroll;
+  }
+  if(focusKey){
+    Array.from(list.querySelectorAll('[data-workspace-focus]'))
+      .find(el=>el.dataset.workspaceFocus===focusKey)?.focus({preventScroll:true});
+  }
+  const pane = document.getElementById('pane-' + kind);
+  if(!profileHtml) pane.classList.remove('student-detail-open');
+  const filterHeight = document.getElementById(filter).offsetHeight;
+  if(filterHeight) pane.style.setProperty('--stu-filter-height', Math.ceil(filterHeight) + 'px');
+}
 /* 「各科目平均正确率」图表卡片默认折叠（html 里 stats-chart-card 带 collapsed 类），点击标题手动展开 */
 function toggleBarChart(){
-  document.getElementById('stats-chart-card').classList.toggle('collapsed');
+  const collapsed = document.getElementById('stats-chart-card').classList.toggle('collapsed');
+  document.querySelector('#stats-chart-toggle')?.setAttribute('aria-expanded', String(!collapsed));
 }
 document.getElementById('stu-search').addEventListener('input', function(){
   stuQuery = this.value.trim();
@@ -555,13 +607,14 @@ function stuFilterMetaHtml(count){
   if(stuQuery) parts.push('搜索「' + esc(stuQuery) + '」');
   if(stuLetters.length) parts.push('首字母 ' + stuLetters.join('/'));
   if(taFiltered) parts.push('助教 ' + esc(ownerName(stuTaFilter)));
-  return '命中 <b>' + count + '</b> 个学生 · 筛选中：' + parts.join(' + ') +
-    ' <span class="sub-chip" tabindex="0" style="margin-left:6px" onclick="clearStuFilters()">清除</span>';
+  return '<span class="student-filter-summary">命中 <b>' + count + '</b> 个学生 · 筛选中：' + parts.join(' + ') + '</span>' +
+    ' <button type="button" class="btn ghost sm" onclick="clearStuFilters()">清除条件</button>';
 }
 function clearStuFilters(){
   stuQuery = ''; stuLetters = []; stuTaFilter = 'all';
   const ss = document.getElementById('stu-search'); if(ss) ss.value = '';
   renderStats();
+  ss?.focus({preventScroll:true});
 }
 function studentGroupKey(student){
   return (student.ownerId || '') + '|' + student.name.trim();
@@ -569,23 +622,37 @@ function studentGroupKey(student){
 function countStudentGroups(students){
   return new Set(students.map(studentGroupKey)).size;
 }
+function studentTrendHtml(graded, emptyText = '暂无记录'){
+  if(!graded.length) return '<span class="hint">' + emptyText + '</span>';
+  const recent = graded.slice(-8);
+  const points = recent.map((record, i)=>{
+    const x = 6 + i * 108 / Math.max(1, recent.length-1);
+    const y = 34 - acc(record) * .28;
+    return x.toFixed(1) + ',' + y.toFixed(1);
+  }).join(' ');
+  return '<svg class="student-trend" width="96" height="32" viewBox="0 0 120 40" role="img" aria-label="最近 ' + recent.length +
+    ' 次作业成绩趋势"><polyline points="' + points + '" fill="none" stroke="#5FB89A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
 function renderStats(){
   // 同名同姓合并为一组（统计按姓名聚合，原始记录不受影响）；只统计现有学生
   // 归属不同的同名学生不合并（按 ownerId+姓名 分组），避免跨助教混同
-  const groups = [];
-  activeStudents().forEach(s=>{
+  const students = activeStudents();
+  const groupsByKey = new Map();
+  const studentById = new Map(students.map(student=>[student.id, student]));
+  students.forEach(s=>{
     const key = studentGroupKey(s);
-    let g = groups.find(x=>x.key===key);
-    if(!g){ g = {key:key, name:s.name.trim(), ownerId:s.ownerId||'', ids:[], sample:false}; groups.push(g); }
+    let g = groupsByKey.get(key);
+    if(!g){ g = {name:s.name.trim(), ownerId:s.ownerId||'', ids:[], sample:false}; groupsByKey.set(key,g); }
     g.ids.push(s.id);
     if(s.sample) g.sample = true;
     if(s.school) g.school = s.school;
     if(s.gradYear) g.gradYear = s.gradYear;
   });
+  const groups = Array.from(groupsByKey.values());
 
   // 首字母筛选条（搜索框下方，所有角色可见；与姓名搜索/助教筛选叠加取交集）
   const stuLb = document.getElementById('stu-letter-bar');
-  if(stuLb) stuLb.innerHTML = letterBarHtml(stuLetters, 'stu');
+  renderStudentFilter(stuLb, letterBarHtml(stuLetters, 'stu'));
 
   // 销售视角：只读查询模式——默认只显示搜索框，输入关键字后才渲染匹配的只读学生卡
   if(isSalesView()){
@@ -619,8 +686,8 @@ function renderStats(){
     return isNaN(t) ? (parseInt(s.id, 36) || 0) : t;
   };
   groups.sort((a,b)=>{
-    const ma = Math.max(...a.ids.map(id=>{ const s = pool.students.find(x=>x.id===id); return s ? stuSortKey(s) : 0; }));
-    const mb = Math.max(...b.ids.map(id=>{ const s = pool.students.find(x=>x.id===id); return s ? stuSortKey(s) : 0; }));
+    const ma = Math.max(...a.ids.map(id=>stuSortKey(studentById.get(id))));
+    const mb = Math.max(...b.ids.map(id=>stuSortKey(studentById.get(id))));
     return mb - ma;
   });
 
@@ -636,14 +703,15 @@ function renderStats(){
       chipBox.innerHTML = '';
     } else {
       const chipTas = getUsersCache().filter(u=>u.role==='ta');
-      chipBox.innerHTML = '<label class="stu-ta-select-label">负责助教 <select id="stu-ta-select" onchange="setStuTaFilter(this.value)">' +
+      renderStudentFilter(chipBox, '<label class="stu-ta-select-label">负责助教 <select id="stu-ta-select" data-filter-focus="owner" onchange="setStuTaFilter(this.value)">' +
         '<option value="all">全部助教</option>' + chipTas.map(u=>'<option value="' + esc(u.id) + '"' + (stuTaFilter===u.id?' selected':'') + '>' +
-          esc(u.name) + (u.disabled?'（已停用）':'') + '</option>').join('') + '</select></label>';
+          esc(u.name) + (u.disabled?'（已停用）':'') + '</option>').join('') + '</select></label>');
     }
   }
 
   // 柱状图：每个科目 → 范围内所有学生的平均正确率（排除无作业记录——无作业不产生正确率）
-  const chartRecs = gradedRecs(state.records.filter(r=>filtered.some(g=>g.ids.includes(r.studentId))));
+  const chartIds = new Set(filtered.flatMap(group=>group.ids));
+  const chartRecs = gradedRecs(state.records.filter(r=>chartIds.has(r.studentId)));
   const subjMap = {};
   chartRecs.forEach(r=>{
     const k = r.subject || '未指定';
@@ -694,52 +762,25 @@ function renderStats(){
 
   // 左侧真实学生行 + 右侧唯一工作区；不复制或隐藏第二份完整卡片
   const list = document.getElementById('stu-list');
-  const workspaceBlank = '<div class="stu-workspace-empty"><b>选择一名学生</b><p>从左侧列表选择学生，查看完整档案与全部科目；选择科目后再进入录入。</p></div>';
-  const splitHtml = (rowsHtml, workspaceHtml, canReturnToRow)=>{
-    const workspaceAttrs = workspaceHtml ? ' role="region" aria-label="学生档案" tabindex="-1"' : '';
-    const back = todayRecordReturn
-      ? '<button type="button" class="btn ghost sm" onclick="returnToTodayRecord()">返回今日概览</button>'
-      : canReturnToRow ? '<button type="button" class="btn ghost sm" onclick="focusSelectedStudentRow()">回到所选学生</button>' : '';
-    const returnLink = back ? '<div class="stu-workspace-nav">' + back + '</div>' : '';
-    return '<div class="stu-split"><div id="stu-rows">' + rowsHtml + '</div><div id="stu-workspace" class="stu-workspace"' +
-      workspaceAttrs + '>' + returnLink + (workspaceHtml || workspaceBlank) + '</div></div>';
-  };
-  if(!activeStudents().length){
-    list.innerHTML = splitHtml('<p class="hint empty-tip">暂无在服务学生，点右上角「新增学生」录入。</p>','');
-    return;
-  }
   const detail = (isAdminView() && stuTaFilter!=='all') ? filtered.filter(g=>g.ownerId===stuTaFilter) : filtered;
   const metaEl = document.getElementById('stu-filter-meta');
   if(metaEl) metaEl.innerHTML = stuFilterMetaHtml(detail.length);
-  if(!filtered.length){
-    list.innerHTML = splitHtml(stuQuery
-      ? '<p class="hint">没有匹配「' + esc(stuQuery) + '」的学生，换个关键词试试。</p>'
-      : '<p class="hint">没有匹配该首字母的学生，换个字母试试。</p>','');
-    return;
-  }
   if(!detail.length){
-    list.innerHTML = splitHtml('<p class="hint">该助教名下暂无匹配的学生。</p>','');
+    const emptyText = !students.length ? '暂无在服务学生，可点「新增学生」录入。'
+      : filtered.length ? '该助教名下暂无匹配的学生。'
+      : stuQuery ? '没有匹配「' + esc(stuQuery) + '」的学生，换个关键词试试。'
+      : '没有匹配该首字母的学生，换个字母试试。';
+    renderStudentWorkspace(list, 'stats', '<p class="student-empty">' + emptyText + '</p>', 0, '');
     return;
   }
   const renderStuCard = g=>{
     const recs = state.records.filter(r=>g.ids.includes(r.studentId)).sort((a,b)=>a.date<b.date?-1:1);
     const recsG = gradedRecs(recs);  // 有成绩的记录（无作业不参与正确率，但计入作业次数）
-    const avg = recsG.length ? Math.round(recsG.reduce((x,r)=>x+acc(r),0)/recsG.length) : null;
     const misses = state.missed.filter(m=>g.ids.includes(m.studentId));
     const openMiss = misses.filter(m=>!m.resolved);
     const s = {id:g.ids[0], name:g.name, sample:g.sample};  // 组内第一个条目用于操作
 
-    // 趋势迷你折线（最近 8 次有成绩的记录；无作业不占点）
-    let trend = '<span class="hint">暂无记录</span>';
-    if(recsG.length){
-      const last = recsG.slice(-8);
-      const pts = last.map((r,i)=>{
-        const x = 6 + i*(108/Math.max(1,last.length-1 || 1));
-        const y = 34 - acc(r)*0.28;
-        return x.toFixed(1) + ',' + y.toFixed(1);
-      }).join(' ');
-      trend = '<svg width="120" height="40" viewBox="0 0 120 40"><polyline points="' + pts + '" fill="none" stroke="#5FB89A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    }
+    const trend = studentTrendHtml(recsG);
 
     // 分科目正确率（每位同学按科目分别统计）；徽章可点击作为 Tab，展开该科目快速录入
     // 同时包含学生手动添加的学习科目（可能尚无作业记录）
@@ -775,7 +816,8 @@ function renderStats(){
             '<button class="btn danger sm" onclick="deleteSubject()" title="删除该科目及其全部作业记录、打卡计划、评语、模考信息">删除科目</button>' +
             '</span>';
         }
-        return '<span class="sub-chip' + (isActive?' active':'') + '" tabindex="0" onclick="toggleQuickEntry(\'' + esc(jsStr(s.id)) + '\',\'' + esc(jsStr(k)) + '\')" title="点击录入该科目作业">' +
+        return '<div class="student-course-option"><button type="button" class="sub-chip' + (isActive?' active':'') +
+          '" aria-expanded="' + !!isActive + '" data-workspace-focus="subject:' + esc(k) + '" onclick="toggleQuickEntry(\'' + esc(jsStr(s.id)) + '\',\'' + esc(jsStr(k)) + '\')" title="查看该科目作业打卡">' +
           '<span class="sub-name">' + esc(shortSubject(k)) + '</span>' +
           (omc>=2 ? '<span class="sub-alert" title="该科目有 ' + omc + ' 次未交作业未处理">!</span>' : '') +
           (hasCmt ? '<span class="sub-cmt-dot" title="已有老师评语"></span>' : '') +
@@ -784,8 +826,9 @@ function renderStats(){
             : '<span class="mock-tag booked" title="已预约 ' + esc(mockDate) + ' 模考">约</span>') : '') +
           (mockScore!==null ? '<span class="mock-tag score" title="结课模考分数">模考 ' + esc(mockScore) + '</span>' : '') +
           (sa !== null ? '<span class="acc-badge ' + accClass(sa) + '">' + sa + '%</span>' : '<span class="acc-badge" style="background:var(--cream2);color:var(--ink2)">' + (arr.length ? '—' : '未录入') + '</span>') +
-          '<span class="sub-cnt" title="' + (planCnt!==null ? '已完成 ' + arr.length + ' 次，应完成 ' + planCnt + ' 次' : '已录入 ' + arr.length + ' 次') + '">' + (planCnt!==null ? arr.length + '/' + planCnt : arr.length) + ' 次</span>' +
-          '<span class="edit-ico" tabindex="0" onclick="startRenameSubject(\'' + esc(jsStr(s.id)) + '\',\'' + esc(jsStr(k)) + '\',event)" title="修改科目名">✎</span></span>';
+          '<span class="sub-cnt" title="' + (planCnt!==null ? '已完成 ' + arr.length + ' 次，应完成 ' + planCnt + ' 次' : '已录入 ' + arr.length + ' 次') + '">' + (planCnt!==null ? arr.length + '/' + planCnt : arr.length) + ' 次</span></button>' +
+          '<button type="button" class="edit-ico" onclick="startRenameSubject(\'' + esc(jsStr(s.id)) + '\',\'' + esc(jsStr(k)) + '\',event)" title="修改科目名" aria-label="修改科目名，' + esc(shortSubject(k)) + '">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6 4 4M4 20l4-.8L20 7l-3-3L5 16z"/></svg></button></div>';
       }).join('') + '</div>';
     }
 
@@ -805,60 +848,63 @@ function renderStats(){
       ? ' <span class="tag mint owner-tag" tabindex="0" onclick="openBindsModal(\'' + esc(jsStr(s.id)) + '\')" title="点击查看已绑定家长，可手动解绑">已绑定家长（' + bindCnt + ' 人）<span class="tag-go">›</span></span>'
       : ' <span class="tag amber owner-tag" tabindex="0" onclick="openBindModal(\'' + esc(jsStr(s.id)) + '\')" title="生成家长绑定二维码，转发给家长微信扫码即绑定">未绑定微信<span class="tag-go">›</span></span>';
 
-    return '<div class="stu-card">' +
-      '<div class="stu-head"><div class="avatar">' + esc(g.name.slice(0,1)) + '</div>' +
-      '<div class="grow"><b class="stu-name-link" onclick="openEditStudent([\'' + g.ids.map(id=>esc(jsStr(id))).join('\',\'') + '\'])" title="点击修改学生信息">' + esc(g.name) + '</b>' +
-      (g.school ? ' <span style="font-weight:400;font-size:12px;color:var(--ink2)">' + esc(g.school) + '</span>' : '') +
-      (g.gradYear ? ' <span class="tag mint">' + g.gradYear + ' 届</span>' : '') +
+    const groupIds = '[\'' + g.ids.map(id=>esc(jsStr(id))).join('\',\'') + '\']';
+    return '<article class="stu-card student-profile">' +
+      '<div class="student-profile-head"><div class="student-identity">' +
+      '<div class="student-name-line"><h2><button type="button" class="stu-name-link" onclick="openEditStudent(' + groupIds + ')" title="修改学生信息">' + esc(g.name) + '</button></h2>' +
+      '<span class="student-profile-meta">' + [g.school, g.gradYear ? g.gradYear + ' 届' : ''].filter(Boolean).map(esc).join(' · ') + '</span></div>' +
+      '<div class="student-identity-tags">' +
       (g.ids.length>1 ? ' <span class="tag mint">同名合并 ×' + g.ids.length + '</span>' : '') +
       (g.sample?' <span class="tag sample">示例</span>':'') +
-      (isAdminView() ? ' <span class="tag mint owner-tag" tabindex="0" onclick="openTransfer([\'' + g.ids.map(id=>esc(jsStr(id))).join('\',\'') + '\'])" title="归属助教，点击可转移归属">归属：' + esc(ownerName(g.ownerId)) + '<span class="tag-go">›</span></span>' : '') +
-      bindTag + '</div>' +
-      trend +
-      '<button class="btn ghost sm" onclick="toggleAddSubject(\'' + esc(jsStr(s.id)) + '\')" title="为该学生添加学习科目">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>新增科目</button>' +
-      '</div>' +
-      '<div class="stu-nums"><span>作业次数 <b>' + recs.length + '</b></span><span>未交次数 <b style="color:var(--red)">' + misses.length + '</b></span>' +
+      (isAdminView() ? ' <span class="tag owner-tag student-owner" tabindex="0" onclick="openTransfer(' + groupIds + ')" title="归属助教，点击可转移归属">归属：' + esc(ownerName(g.ownerId)) + '<span class="tag-go">›</span></span>' : '') +
+      bindTag + '</div></div>' +
+      '<div class="student-profile-actions"><button type="button" class="btn ghost sm" onclick="toggleAddSubject(\'' + esc(jsStr(s.id)) + '\')" title="为该学生添加学习科目">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>新增科目</button>' +
+      '<button type="button" class="btn ghost sm" onclick="archiveGroup(' + groupIds + ')">转为历史学生</button></div></div>' +
+      '<div class="stu-nums"><span>作业次数 <b>' + recs.length + '</b></span><span>未交次数 <b' + (misses.length ? ' class="student-attention"' : '') + '>' + misses.length + '</b></span>' +
       (lastGradedRec(recs) ? '<span>最近正确率 <b>' + acc(lastGradedRec(recs)) + '%</b></span>' : '') +
       // 最近录入时间：弱色纯文字（无徽章底色），与统计信息同行归组，不抢视觉焦点；无记录不显示
       // 当年省年份（录入 09-29），跨年记录保留完整日期避免歧义
       (recs.length ? (function(){ const d = recs.reduce((a,b)=>a.date>b.date?a:b).date;
         return '<span class="last-rec">录入 ' + (d.slice(0,4) === todayStr().slice(0,4) ? d.slice(5) : d) + '</span>'; })() : '') +
-      '<span style="margin-left:auto"><button class="btn ghost sm" onclick="archiveGroup([\'' + g.ids.map(id=>esc(jsStr(id))).join('\',\'') + '\'])">转为历史学生</button></span></div>' +
+      '<span class="student-trend-wrap">' + trend + '</span></div>' +
       subHtml +
       (addSubjGid===s.id ? addSubjPanelHtml(s.id) : '') +
       (quickEntry && g.ids.includes(quickEntry.gid) ? qePanelHtml() : '') +
       missHtml +
-      '</div>';
+      '</article>';
   };
   const recCounts = {}, missCounts = {};
   state.records.forEach(r=>{ recCounts[r.studentId] = (recCounts[r.studentId]||0)+1; });
   state.missed.filter(m=>!m.resolved).forEach(m=>{ missCounts[m.studentId] = (missCounts[m.studentId]||0)+1; });
-  const selectedId = quickEntry ? quickEntry.gid : stuSelectedId;
-  const selectedGroup = detail.find(g=>g.ids.includes(selectedId));
+  const selectedGroup = detail.find(g=>g.ids.includes(quickEntry?.gid)) || detail.find(g=>g.ids.includes(stuSelectedId));
   let selectedRowVisible = false;
   const renderStuRow = g=>{
     const recCnt = g.ids.reduce((n,id)=>n+(recCounts[id]||0),0);
     const missCnt = g.ids.reduce((n,id)=>n+(missCounts[id]||0),0);
-    const repStu = state.students.find(x=>x.id===g.ids[0]);
+    const repStu = studentById.get(g.ids[0]);
     const bindCnt = repStu ? (repStu.bindCnt || 0) : 0;
     const bindHtml = bindCnt > 0
       ? '<span class="tag mint stu-row-bind" title="已绑定家长 ' + bindCnt + ' 人">已绑定</span>'
       : '<span class="tag amber stu-row-bind" title="未绑定家长微信">未绑定</span>';
     const selected = g === selectedGroup;
     if(selected) selectedRowVisible = true;
-    return '<button type="button" class="stu-row' + (selected?' active':'') + '" onclick="selectStudentWorkspace(\'' + esc(jsStr(g.ids[0])) + '\')">' +
-      '<span class="stu-row-avatar">' + esc(g.name.slice(0,1)) + '</span><span class="stu-row-main"><span class="stu-row-title"><b>' + esc(g.name) + '</b>' + bindHtml + '</span>' +
-      '<span class="stu-row-meta">' + (g.school?esc(g.school)+' · ':'') + (g.gradYear?esc(g.gradYear)+' 届':'') + (isAdminView()?' · '+esc(ownerName(g.ownerId)):'') + '</span>' +
-      '<span class="stu-row-meta">作业 ' + recCnt + ' 次' + (missCnt?' · 未交 '+missCnt+' 次':'') + '</span></span><span class="stu-row-go">›</span></button>';
+    const school = [g.school, g.gradYear ? g.gradYear + ' 届' : ''].filter(Boolean).map(esc).join(' · ');
+    const summary = (isAdminView() && stuTaFilter==='all' ? esc(ownerName(g.ownerId)) + ' · ' : '') +
+      '作业 ' + recCnt + ' 次' + (missCnt ? ' · 未交 ' + missCnt + ' 次' : '');
+    return '<button type="button" class="stu-row' + (selected?' active':'') + '" aria-pressed="' + selected +
+      '" data-workspace-focus="student:' + esc(g.ids[0]) + '" onclick="selectStudentWorkspace(\'' + esc(jsStr(g.ids[0])) + '\')">' +
+      '<span class="stu-row-main"><span class="stu-row-title"><b>' + esc(g.name) + '</b></span>' +
+      (school ? '<span class="stu-row-meta">' + school + '</span>' : '') +
+      '<span class="stu-row-meta">' + summary + '</span></span>' + bindHtml + '<span class="stu-row-go" aria-hidden="true">›</span></button>';
   };
   let rowsHtml = '';
   if(isAdminView() && stuTaFilter==='all'){
     const tas = getUsersCache().filter(u=>u.role==='ta');
     const renderGroup = (key,label,gs)=>{
       const open = !!stuQuery || !!stuTaExpanded[key];
-      return '<div class="ta-group-head" style="cursor:pointer" tabindex="0" onclick="toggleTaGroup(\'' + esc(jsStr(key)) + '\')" title="点击展开/收起">' +
-        '<span class="chev">' + (open?'▾':'▸') + '</span>' + label + '<span class="cnt">' + gs.length + ' 个学生</span></div>' +
+      return '<button type="button" class="ta-group-head" aria-expanded="' + open + '" data-workspace-focus="group:' + esc(key) + '" onclick="toggleTaGroup(\'' + esc(jsStr(key)) + '\')" title="点击展开/收起">' +
+        '<span class="chev" aria-hidden="true">' + (open?'▾':'▸') + '</span>' + label + '<span class="cnt">' + gs.length + ' 个学生</span></button>' +
         (open ? gs.map(renderStuRow).join('') : '');
     };
     tas.forEach(u=>{
@@ -870,9 +916,7 @@ function renderStats(){
   } else {
     rowsHtml = detail.map(renderStuRow).join('');
   }
-  list.innerHTML = splitHtml(rowsHtml, selectedGroup ? renderStuCard(selectedGroup) : '', selectedRowVisible);
-  const filterCard = document.getElementById('stu-filter-card');
-  if(filterCard && filterCard.offsetHeight) document.documentElement.style.setProperty('--stu-filter-height',Math.round(filterCard.offsetHeight)+'px');
+  renderStudentWorkspace(list, 'stats', rowsHtml, detail.length, selectedGroup ? renderStuCard(selectedGroup) : '', selectedRowVisible);
 }
 /* 销售视角只读学生卡：姓名/学校/届/归属助教/科目徽章/作业与未交次数/最近趋势；无任何操作入口（无 onclick） */
 function salesStuCard(g, isAlumni){
@@ -1171,7 +1215,9 @@ function salesApiPanel(st, subject){
 /* ================= 卡内科目 Tab 快速录入 ================= */
 let quickEntry = null;  // {gid: 学生代表id, subject: 科目路径}
 function toggleQuickEntry(gid, subject){
-  stuSelectedId = gid;
+  const archived = state.students.find(s=>s.id===gid)?.archived;
+  const pane = archived ? 'alumni' : 'stats';
+  if(archived) alumniSelectedId = gid; else stuSelectedId = gid;
   // 评语/建议有未保存修改时提醒（不阻塞切换）
   if(quickEntry && (quickEntry.gid!==gid || quickEntry.subject!==subject) && typeof qeDirtyToast==='function') qeDirtyToast();
   if(quickEntry && quickEntry.gid===gid && quickEntry.subject===subject){
@@ -1180,6 +1226,7 @@ function toggleQuickEntry(gid, subject){
     quickEntry = {gid:gid, subject:subject};
   }
   renderAll();
+  if(!document.getElementById('pane-' + pane).classList.contains('student-detail-open')) revealStudentWorkspace(pane);
 }
 function qePanelHtml(){
   const st = state.students.find(x=>x.id===quickEntry.gid);
@@ -1228,7 +1275,7 @@ function qePanelHtml(){
   // 首次课程行：教务/历史学生只读展示；助教未设时不显示（随首次设定表单一起填）
   let firstClassHtml = '';
   if(plan || firstClass){
-    firstClassHtml = '<div class="plan-row" style="margin-top:-4px"><span style="font-size:14px;font-weight:600">第一次课程时间</span>' +
+    firstClassHtml = '<div class="plan-row"><span class="plan-label">第一次课程时间</span>' +
       ((!isAdminView() && !isArchived)
         ? (fcEditing
             ? '<input id="qe-first-class-edit" type="date" value="' + esc(firstClass) + '">' +
@@ -1242,19 +1289,20 @@ function qePanelHtml(){
   // 计划次数修改的申请状态：pending 显示「审核中（N→M）+ 撤回」；最近一次被驳回显示提示（有新申请/通过后消失）
   const pendReq = st ? Api.pendingPlanRequest(st.id, quickEntry.subject) : null;
   const lastReq = st ? (pool.planRequests || []).filter(r=>r.studentId===st.id && r.subject===quickEntry.subject && (r.status==='approved' || r.status==='rejected')).slice(-1)[0] : null;
-  return '<div class="qe-panel">' +
-    '<div class="qe-title qe-title-sticky" style="display:flex;align-items:center;justify-content:space-between;gap:10px"><span>「' + esc(shortSubject(quickEntry.subject)) + '」作业打卡 · ' + esc(st ? st.name : '') + '</span>' +
-    '<button class="btn mint sm" onclick="genReport()" title="生成该生该科目的作业打卡报告 PDF（含打卡情况、老师评语、模考信息）">⬇ 生成报告</button></div>' +
-    '<div class="plan-row">' +
+  return '<div class="qe-panel" data-course="' + esc(quickEntry.gid + '|' + quickEntry.subject) + '">' +
+    '<div class="qe-title qe-title-sticky"><span>' + esc(shortSubject(quickEntry.subject)) + ' 作业打卡 · ' + esc(st ? st.name : '') + '</span>' +
+    '<button type="button" class="btn ghost sm" onclick="genReport()" title="生成该生该科目的作业打卡报告 PDF（含打卡情况、老师评语、模考信息）">' +
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>生成报告</button></div>' +
+    '<div class="student-plan-meta"><div class="plan-row">' +
     (isArchived
-      ? '<span style="font-size:14px;font-weight:600">应完成作业次数</span><span class="plan-hint">' + (plan ? '已定 ' + plan + ' 次，已完成 ' + countSubjectRecs(quickEntry.gid, quickEntry.subject) + ' 次' : '未设置计划') + '</span>'
+      ? '<span class="plan-label">应完成作业次数</span><span class="plan-hint">' + (plan ? '已定 ' + plan + ' 次，已完成 ' + countSubjectRecs(quickEntry.gid, quickEntry.subject) + ' 次' : '未设置计划') + '</span>'
       : isAdminView()
         // 教务视角只读：计划变更只走审批流，教务不在打卡面板直改
-        ? '<span style="font-size:14px;font-weight:600">应完成作业次数</span><span class="plan-hint">' + (plan ? '已定 ' + plan + ' 次，已完成 ' + countSubjectRecs(quickEntry.gid, quickEntry.subject) + ' 次' : '未设置计划') + '</span>' +
+        ? '<span class="plan-label">应完成作业次数</span><span class="plan-hint">' + (plan ? '已定 ' + plan + ' 次，已完成 ' + countSubjectRecs(quickEntry.gid, quickEntry.subject) + ' 次' : '未设置计划') + '</span>' +
           (pendReq ? ' <span class="tag amber">有修改申请待审批（' + pendReq.oldPlan + ' → ' + pendReq.newPlan + '）</span>' : '')
-        : '<span style="font-size:14px;font-weight:600">应完成作业次数</span>' +
+        : '<span class="plan-label">应完成作业次数</span>' +
           '<input id="qe-plan" type="number" min="0" inputmode="numeric" placeholder="如 10" value="' + esc(plan) + '">' +
-          (!plan ? '<input id="qe-first-class" type="date" title="第一次课程时间（必填，允许未来日期——提前排课）">' : '') +
+          (!plan ? '<input id="qe-first-class" type="date" aria-label="第一次课程时间" title="第一次课程时间（必填，允许未来日期提前排课）">' : '') +
           (!plan ? '<span class="plan-hint" style="color:var(--red)">* 首次设定需选第一次课程时间</span>' : '') +
           '<button class="btn mint sm" onclick="savePlanCount()">' + (plan ? '修改' : '保存') + '</button>' +
           (plan ? '<span class="plan-hint">已定 ' + plan + ' 次，点击格子录入或查看当次作业</span>' : '<span class="plan-hint">填写次数并保存后，自动生成打卡格子</span>') +
@@ -1266,11 +1314,11 @@ function qePanelHtml(){
                 : ''))) +
     '</div>' +
     firstClassHtml +
-    '<div class="ci-title">打卡情况' + (plan ? '（应完成 ' + plan + ' 次，已完成 ' + countSubjectRecs(quickEntry.gid, quickEntry.subject) + ' 次）' : '') + '</div>' +
-    '<div class="ci-grid">' + checkinGridHtml() + '</div>' +
+    '</div>' +
+    (isArchived ? checkinGridHtml() : '<div class="ci-grid">' + checkinGridHtml() + '</div>') +
     (slotEdit && slotEdit.gid===quickEntry.gid && slotEdit.subject===quickEntry.subject ? slotEditHtml() : '') +
-    '<div class="qe-comment">' +
-    '<div class="qe-title">老师评语（' + esc(shortSubject(quickEntry.subject)) + '）</div>' +
+    '<details class="qe-fold qe-comment" data-section="comment"><summary>老师评语' +
+    (isArchived ? (savedComment ? '' : '<span>暂无评语</span>') : (draftCmt !== null ? '<span>有草稿</span>' : '')) + '</summary><div class="qe-fold-body">' +
     (isArchived
       ? '<div style="font-size:13px;color:var(--ink2);background:var(--cream2);border-radius:8px;padding:8px 10px;white-space:pre-wrap">' + (savedComment ? esc(savedComment) : '<span class="hint">暂无评语</span>') + '</div>'
       : '<textarea id="qe-comment" rows="2" placeholder="写一句给这位学生的科目评语，保存后科目旁会出现绿色小圆点…">' + esc(commentVal) + '</textarea>' +
@@ -1279,17 +1327,16 @@ function qePanelHtml(){
         '<span class="qe-saved-tip" id="qe-comment-tip" style="display:none">✓ 已保存</span>' +
         '<span class="qe-save-st' + (draftCmt !== null ? ' dirty' : '') + '" id="qe-comment-st">' + (draftCmt !== null ? '未保存' : '') + '</span>' +
         '</div>') +
-    '</div>' +
-    '<div class="qe-mock">' +
-    '<div class="qe-title">模考（' + esc(shortSubject(quickEntry.subject)) + '）</div>' +
+    '</div></details>' +
+    '<details class="qe-fold qe-mock" data-section="mock"><summary>模考' + (mockDate ? '' : '<span>未预约</span>') + '</summary><div class="qe-fold-body">' +
     (isArchived
       ? '<div class="mock-row">' + (mockDate ? '<span class="mock-booked">✓ 已预约 ' + esc(mockDate) + ' 模考</span>' : '<span class="hint">未预约模考</span>') + '</div>' +
         '<div class="mock-row" style="margin-top:8px">' + (mockScore!=='' ? '结课模考分数：<b>' + esc(mockScore) + '</b> 分' : '<span class="hint">未录入模考分数</span>') + '</div>'
       : '<div class="mock-row">' + mockBookHtml + '</div>' +
         '<div class="mock-row" style="margin-top:8px">' + mockScoreHtml + '</div>') +
-    '</div>' +
-    '<div class="qe-comment">' +
-    '<div class="qe-title">学习计划与建议（' + esc(shortSubject(quickEntry.subject)) + '）</div>' +
+    '</div></details>' +
+    '<details class="qe-fold qe-comment" data-section="advice"><summary>学习计划与建议' +
+    (!isArchived && draftAdv !== null ? '<span>有草稿</span>' : '') + '</summary><div class="qe-fold-body">' +
     (isArchived
       ? '<div style="font-size:13px;color:var(--ink2);background:var(--cream2);border-radius:8px;padding:8px 10px;white-space:pre-wrap">' + (savedAdvice ? esc(savedAdvice) : '<span class="hint">暂无</span>') + '</div>'
       : '<textarea id="qe-advice" rows="3" placeholder="写给这位学生的学习计划与建议，会随「生成报告」一起输出…">' + esc(adviceVal) + '</textarea>' +
@@ -1298,7 +1345,7 @@ function qePanelHtml(){
         '<span class="qe-saved-tip" id="qe-advice-tip" style="display:none">✓ 已保存</span>' +
         '<span class="qe-save-st' + (draftAdv !== null ? ' dirty' : '') + '" id="qe-advice-st">' + (draftAdv !== null ? '未保存' : '') + '</span>' +
         '</div>') +
-    '</div>' +
+    '</div></details>' +
     '</div>';
 }
 function qeCalc(){
@@ -1460,6 +1507,7 @@ function cancelPlanRequest(id){
     const res = await Api.cancelPlanRequest(id);  // mock 同步、API 异步，await 兼容
     if(!res.ok){ toast(res.msg); return; }
     renderAll();
+    toast('已撤回修改申请');
   });
 }
 /* 打卡区「今日未交」：按同表单页选择的日期登记未交（默认今天，支持补登历史日期），生成对应打卡格子 */
@@ -1493,6 +1541,7 @@ function startMakeup(){
   slotMakeupOpen = true;
   renderStats();
   if(document.getElementById('sl-wrongs')) slCalc();
+  revealSlotEditor();
 }
 /* 该科目打卡序列：作业记录 + 未处理的未交记录按日期合并排序，作为打卡格子数据源。
    同日稳定次序（v1.8.0 BUG-02）：日期 → 类型（rec 在 miss 前）→ id 字典序，与 server/routes/search.js 同规则，两端一致 */
@@ -1519,56 +1568,68 @@ function slotEditItem(){
   }
   return {it:null, pos:slotEdit.idx, missing:false};
 }
-/* 生成打卡格子：有记录=完成✓（日期/正确率/错题），未交=未交✗（日期/0%/错题0），无记录=未完成（无标记） */
+/* 打卡格保留四态；历史档案以表格展示同一批记录 */
 function checkinGridHtml(){
-  const gid = quickEntry.gid, subject = quickEntry.subject;
-  const st = state.students.find(x=>x.id===gid);
-  const plan = (st && st.subjPlans && st.subjPlans[subject]) || 0;
+  const {gid, subject} = quickEntry;
+  const st = state.students.find(s=>s.id===gid);
+  const plan = st?.subjPlans?.[subject] || 0;
   const items = subjectItems(gid, subject);
-  let total = Math.max(plan, items.length);
-  // 补录中：编辑区指向的格子需显示出来（idx 为显示编号，随排序位置更新）
-  if(slotEdit && slotEdit.gid===gid && slotEdit.subject===subject && slotEdit.idx>total) total = slotEdit.idx;
-  if(!total) return '<span style="font-size:12px;color:var(--ink2)">暂无计划与记录，先在上方填写应完成次数</span>';
+  const editing = slotEdit && slotEdit.gid===gid && slotEdit.subject===subject ? slotEditItem() : null;
+  const selected = editing && !editing.missing ? editing.pos : 0;
+  const total = Math.max(plan, items.length, selected);
+  if(!total){
+    return '<p class="student-checkin-empty">' + (st?.archived || isAdminView() ? '暂无作业计划与记录。' : '暂无作业计划与记录，请先设定应完成次数。') + '</p>';
+  }
+  if(st?.archived) return historyCheckinTable(items, total, selected);
+  const button = (idx, status, title, content)=>{
+    const active = idx===selected;
+    return '<button type="button" class="ci-slot ' + status + (active ? ' active' : '') + '" aria-expanded="' + active +
+      '" data-workspace-focus="slot:' + idx + '" onclick="openSlot(' + idx + ')" title="' + esc(title) + '">' +
+      '<span class="ci-top"><span class="ci-idx">第' + idx + '次</span></span>' + content + '</button>';
+  };
   return Array.from({length: total}, (_,i)=>{
     const idx = i+1;
     const it = items[i];
-    if(it && it.type==='miss'){
-      // 未交格子（v1.8.2 BUG-05）：未交不是零分——分数/错题显示 —，文字独立表达「未交 · 待补交」
-      return '<div class="ci-slot miss" onclick="openSlot(' + idx + ')" title="第 ' + idx + ' 次：' + it.miss.date + ' 未交 · 待补交（' + (st&&st.archived?'点击查看':'点击补录') + '）">' +
-        '<div class="ci-top"><span class="ci-idx">第' + idx + '次</span><span class="ci-mark">未交✗</span></div>' +
-        '<div class="ci-date">' + it.miss.date + '</div>' +
-        '<div class="ci-acc" style="color:var(--red)">—</div>' +
-        '<div class="ci-wrongs">未交 · 待补交</div>' +
-        '</div>';
+    if(it?.type==='miss'){
+      return button(idx, 'miss', '第 ' + idx + ' 次：' + it.date + ' 未交 · 待补交（点击补录）',
+        '<span class="ci-acc">未交</span><span class="ci-date">' + it.date + '</span>');
     }
-    const r = it && it.type==='rec' ? it.rec : null;
-    if(r){
-      if(r.noHomework){  // 无作业格子（第四次态）：中性灰蓝，只显示「无作业」+ 日期，不显示百分比与错题
-        return '<div class="ci-slot nohw" onclick="openSlot(' + idx + ')" title="本次无作业 · 已完成（点击查看/修改）">' +
-          '<div class="ci-top"><span class="ci-idx">第' + idx + '次</span><span class="ci-mark">无作业</span></div>' +
-          '<div class="ci-date">' + r.date + '</div>' +
-          '<div class="ci-acc" style="color:var(--ink2)">—</div>' +
-          '<div class="ci-wrongs">本次无作业</div>' +
-          '</div>';
-      }
-      const ra = acc(r);
-      const acls = ra>=85?'good':(ra>=60?'mid':'bad');
-      return '<div class="ci-slot done" onclick="openSlot(' + idx + ')" title="第 ' + idx + ' 次：' + r.date + '，已提交 · 正确率 ' + ra + '%' +
-        (r.wrongs&&r.wrongs.length ? '，错题 ' + esc(r.wrongs.join('、')) : '') + '（点击查看/修改）">' +
-        '<div class="ci-top"><span class="ci-idx">第' + idx + '次</span><span class="ci-mark"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg></span></div>' +
-        '<div class="ci-date">' + r.date + '</div>' +
-        '<div class="ci-acc ' + acls + '">' + ra + '%</div>' +
-        '<div class="ci-wrongs">' + (r.wrongs&&r.wrongs.length ? '错 ' + esc(r.wrongs.join('、')) : '无错题') + '</div>' +
-        '</div>';
+    const r = it?.rec;
+    if(!r){
+      return button(idx, 'todo', '第 ' + idx + ' 次作业待录入，点击录入',
+        '<span class="ci-acc">待录入</span>');
     }
-    // 未录入空格子：「待录入」（非未交、非零分）
-    return '<div class="ci-slot todo" onclick="openSlot(' + idx + ')" title="第 ' + idx + ' 次作业待录入' + (st&&st.archived?'':'，点击补录') + '">' +
-      '<div class="ci-top"><span class="ci-idx">第' + idx + '次</span></div>' +
-      '<div class="ci-date">待录入</div>' +
-      '<div class="ci-acc" style="color:var(--red)">—</div>' +
-      '<div class="ci-wrongs">' + (st&&st.archived?'待录入':'点击补录') + '</div>' +
-      '</div>';
+    if(r.noHomework){
+      return button(idx, 'nohw', '第 ' + idx + ' 次：' + r.date + ' 本次无作业 · 已完成（点击查看或修改）',
+        '<span class="ci-acc">无作业</span><span class="ci-date">' + r.date + '</span>');
+    }
+    const ra = acc(r);
+    const wrongs = r.wrongs?.length ? '错 ' + r.wrongs.join('、') : '无错题';
+    return button(idx, 'done', '第 ' + idx + ' 次：' + r.date + '，已提交 · 正确率 ' + ra + '%' +
+      (r.wrongs?.length ? '，错题 ' + r.wrongs.join('、') : '') + '（点击查看或修改）',
+      '<span class="ci-acc ' + accClass(ra) + '">' + ra + '%</span><span class="ci-date">' + r.date + '</span>' +
+      '<span class="ci-wrongs">' + esc(wrongs) + '</span>');
   }).join('');
+}
+function historyCheckinTable(items, total, selected){
+  const rows = Array.from({length:total}, (_,i)=>{
+    const idx = i+1;
+    const item = items[i];
+    const rec = item?.rec;
+    const graded = rec && !rec.noHomework;
+    const rate = graded ? acc(rec) : null;
+    const status = !item ? '待录入' : item.type==='miss' ? '未交' : graded ? '已提交' : '无作业';
+    const style = !item ? 'neutral' : item.type==='miss' ? 'miss' : graded ? 'done' : 'neutral';
+    const active = selected===idx;
+    return '<tr' + (active ? ' class="active"' : '') + '><th scope="row">第' + idx + '次</th><td>' + (item?.date || '—') + '</td>' +
+      '<td>' + (graded ? '<span class="ci-acc ' + accClass(rate) + '">' + rate + '%</span>' : '—') + '</td>' +
+      '<td>' + (graded ? esc(rec.wrongs?.length ? rec.wrongs.join('、') : '无') : '—') + '</td>' +
+      '<td><span class="student-record-state ' + style + '">' + status + '</span></td><td>' +
+      (item ? '<button type="button" class="student-record-view" aria-expanded="' + active + '" data-workspace-focus="slot:' + idx +
+        '" aria-label="查看第 ' + idx + ' 次作业" onclick="openSlot(' + idx + ')">查看</button>' : '') + '</td></tr>';
+  }).join('');
+  return '<div class="student-history-grid"><table aria-label="历史作业记录"><thead><tr><th scope="col">次数</th><th scope="col">日期</th>' +
+    '<th scope="col">正确率</th><th scope="col">错题</th><th scope="col">状态</th><th scope="col">详情</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
 }
 /* 点击格子：展开/收起当次录入（有记录则修改，无记录则新增）。
    v1.8.0 BUG-02：打开时绑定稳定身份（rec/miss 记录 id；空位为 new），同日/插入记录后编辑对象不漂移 */
@@ -1592,6 +1653,20 @@ function openSlot(idx){
   renderAll();
   // 表单打开后立即计算一次：有已存记录且非满分无错题时，错题号立即显示必填红框
   if(slotEdit && !slNoHw && document.getElementById('sl-wrongs')) slCalc();
+  if(slotEdit) revealSlotEditor();
+  else document.querySelector('.tab-pane.active [data-workspace-focus="slot:' + idx + '"]')?.focus({preventScroll:true});
+}
+function revealSlotEditor(){
+  const editor = document.querySelector('.tab-pane.active .slot-edit');
+  if(!editor || !editor.closest) return;
+  editor.focus({preventScroll:true});
+  const pane = editor.closest('.tab-pane');
+  const filterHeight = pane.querySelector('.student-filters').offsetHeight;
+  const navHeight = document.getElementById('bottombar').offsetHeight;
+  const {top, bottom} = editor.getBoundingClientRect();
+  if(top < filterHeight + 44 || bottom > window.innerHeight - navHeight - 8){
+    editor.scrollIntoView({block:'nearest'});
+  }
 }
 /* 「本次无作业」切换：正常成绩 → 无作业时若已有成绩内容需确认（成绩将被清除）；无作业 → 正常直接切回并恢复暂存值 */
 function toggleSlotNoHw(){
@@ -1643,11 +1718,16 @@ function slError(msg, focusId){
   const f = focusId ? document.getElementById(focusId) : null;
   if(f && f.focus) f.focus();
 }
+function slotEditorFeedback(calc){
+  return '<div class="se-meta"><div class="se-calc" id="sl-calc">' + calc + '</div>' +
+    (!slNoHw ? '<p id="sl-wrongs-help">有错题时必填，以逗号分隔。</p>' : '') + '</div>' +
+    '<div class="se-err" id="sl-err" role="alert" style="display:none"></div>';
+}
 /* 当次作业编辑区 HTML */
 function slotEditHtml(){
   const resolved = slotEditItem();
   if(resolved.missing){  // 记录已被删除/已处理（他端操作）：明确提示，不再指向错误对象（v1.8.0 BUG-02）
-    return '<div class="slot-edit"><div class="se-title">第 ' + slotEdit.idx + ' 次作业</div>' +
+    return '<div class="slot-edit" tabindex="-1"><div class="se-title">第 ' + slotEdit.idx + ' 次作业</div>' +
       '<div style="font-size:13px;color:var(--red);padding:4px 0">该记录已被删除或已处理，无法继续编辑。</div>' +
       '<div class="se-actions"><button class="btn ghost sm" onclick="slotEdit=null;renderAll()">关闭</button></div></div>';
   }
@@ -1674,22 +1754,22 @@ function slotEditHtml(){
   // 历史学生：只读展示当次详情
   if(st && st.archived){
     if(miss){
-      return '<div class="slot-edit"><div class="se-title">第 ' + slotEdit.idx + ' 次作业</div>' +
+      return '<div class="slot-edit" tabindex="-1"><div class="se-title">第 ' + slotEdit.idx + ' 次作业</div>' +
         '<div style="font-size:13px;color:var(--red);padding:4px 0">该次作业未交（' + miss.date + '），登记状态「未交 · 待补交」，无成绩数据。</div>' +
         '<div class="se-actions"><button class="btn ghost sm" onclick="openSlot(' + slotEdit.idx + ')">关闭</button></div></div>';
     }
     if(!r){
-      return '<div class="slot-edit"><div class="se-title">第 ' + slotEdit.idx + ' 次作业</div>' +
+      return '<div class="slot-edit" tabindex="-1"><div class="se-title">第 ' + slotEdit.idx + ' 次作业</div>' +
         '<div style="font-size:13px;color:var(--red);padding:4px 0">该次作业待录入（无记录）。</div>' +
         '<div class="se-actions"><button class="btn ghost sm" onclick="openSlot(' + slotEdit.idx + ')">关闭</button></div></div>';
     }
     if(r.noHomework){  // 无作业记录：只读文案（无成绩可展示）
-      return '<div class="slot-edit"><div class="se-title">第 ' + slotEdit.idx + ' 次作业（' + esc(shortSubject(slotEdit.subject)) + '）</div>' +
+      return '<div class="slot-edit" tabindex="-1"><div class="se-title">第 ' + slotEdit.idx + ' 次作业（' + esc(shortSubject(slotEdit.subject)) + '）</div>' +
         '<div style="font-size:13px;color:var(--ink2);padding:4px 0">该次无作业（' + r.date + '）。</div>' +
         '<div class="se-actions"><button class="btn ghost sm" onclick="openSlot(' + slotEdit.idx + ')">关闭</button></div></div>';
     }
     const ra = acc(r);
-    return '<div class="slot-edit"><div class="se-title">第 ' + slotEdit.idx + ' 次作业（' + esc(shortSubject(slotEdit.subject)) + '）</div>' +
+    return '<div class="slot-edit" tabindex="-1"><div class="se-title">第 ' + slotEdit.idx + ' 次作业（' + esc(shortSubject(slotEdit.subject)) + '）</div>' +
       '<div class="se-grid">' +
       '<div class="se-calc">日期 <b>' + r.date + '</b></div>' +
       '<div class="se-calc">总题数 <b>' + r.total + '</b>　正确数 <b>' + r.correct + '</b>　错误数 <b>' + (r.total-r.correct) + '</b></div>' +
@@ -1702,7 +1782,7 @@ function slotEditHtml(){
   // 点「补录成绩」才展开补交表单（保存后该次未交自动视为已补交）
   if(miss){
     if(!slotMakeupOpen){
-      return '<div class="slot-edit">' +
+      return '<div class="slot-edit" tabindex="-1">' +
         '<div class="se-title">第 ' + slotEdit.idx + ' 次作业（' + esc(shortSubject(slotEdit.subject)) + '）</div>' +
         '<div style="font-size:13px;color:var(--red);padding:4px 0 6px">该次为 ' + miss.date + ' 的未交作业，登记状态「未交 · 待补交」，无成绩数据。</div>' +
         '<div class="se-actions">' +
@@ -1710,42 +1790,41 @@ function slotEditHtml(){
         '<button class="btn ghost sm" onclick="openSlot(' + slotEdit.idx + ')">关闭</button>' +
         '</div></div>';
     }
-    return '<div class="slot-edit">' +
+    return '<div class="slot-edit" tabindex="-1">' +
       '<div class="se-title">补录第 ' + slotEdit.idx + ' 次作业（' + esc(shortSubject(slotEdit.subject)) + '）</div>' +
       '<div style="font-size:13px;color:var(--red);padding:4px 0 2px">该次为 ' + miss.date + ' 的未交作业，登记状态「未交 · 待补交」，无成绩数据。填写下方信息并保存即完成这次补交；取消则保持未交状态。</div>' +
       '<div class="se-grid">' +
       '<label class="se-field"><span>日期</span><input id="sl-date" type="date" value="' + (draftVals ? esc(draftVals.date) : miss.date) + '" oninput="slotDraftSave()"></label>' +
       '<label class="se-field"><span>总题数</span><input id="sl-total" type="number" min="1" inputmode="numeric" placeholder="如 20" value="' + (draftVals ? esc(draftVals.total) : '') + '" oninput="slCalc();slotDraftSave()"></label>' +
       '<label class="se-field"><span>正确题目数</span><input id="sl-correct" type="number" min="0" inputmode="numeric" placeholder="如 18" value="' + (draftVals ? esc(draftVals.correct) : '') + '" oninput="slCalc();slotDraftSave()"></label>' +
-      '<label class="se-field"><span>错题号</span><input id="sl-wrongs" placeholder="用逗号分隔，可空" value="' + (draftVals ? esc(draftVals.wrongs) : '') + '" oninput="slotDraftSave()"></label>' +
+      '<label class="se-field"><span>错题号</span><input id="sl-wrongs" aria-describedby="sl-wrongs-help" placeholder="如 1, 3, 5" value="' + (draftVals ? esc(draftVals.wrongs) : '') + '" oninput="slCalc();slotDraftSave()"></label>' +
       '</div>' +
-      '<div class="se-calc" id="sl-calc">错误数 <b>—</b>　正确率 <b>—</b></div>' +
-      '<div class="se-err" id="sl-err" style="display:none"></div>' +
-      '<div class="se-actions">' +
-      '<button class="btn mint sm" onclick="saveSlot()">保存并补交</button>' +
+      slotEditorFeedback('正确率 <b>—</b> · 错误数 <b>—</b>') +
+      '<div class="se-actions"><div class="se-primary">' +
       '<button class="btn ghost sm" onclick="openSlot(' + slotEdit.idx + ')">取消</button>' +
-      '</div></div>';
+      '<button class="btn mint sm se-save" onclick="saveSlot()">保存并补交</button>' +
+      '</div></div></div>';
   }
-  return '<div class="slot-edit">' +
+  return '<div class="slot-edit" tabindex="-1">' +
     '<div class="se-title">' + (r ? '修改' : '录入') + '第 ' + slotEdit.idx + ' 次作业（' + esc(shortSubject(slotEdit.subject)) + '）' + (slNoHw ? '<span class="tag sample">本次无作业</span>' : '') + '</div>' +
     '<div class="se-grid">' +
     '<label class="se-field"><span>日期</span><input id="sl-date" type="date" value="' + (draftVals ? esc(draftVals.date) : (r ? r.date : todayStr())) + '" oninput="slotDraftSave()"></label>' +
     '<label class="se-field"><span>总题数</span><input id="sl-total" type="number" min="1" inputmode="numeric" placeholder="如 20" value="' + (slNoHw ? '' : (draftVals ? esc(draftVals.total) : (r ? r.total : (slTmpVals ? slTmpVals.total : '')))) + '" oninput="slCalc();slotDraftSave()"' + (slNoHw ? ' disabled' : '') + '></label>' +
     '<label class="se-field"><span>正确题目数</span><input id="sl-correct" type="number" min="0" inputmode="numeric" placeholder="如 18" value="' + (slNoHw ? '' : (draftVals ? esc(draftVals.correct) : (r ? r.correct : (slTmpVals ? slTmpVals.correct : '')))) + '" oninput="slCalc();slotDraftSave()"' + (slNoHw ? ' disabled' : '') + '></label>' +
-    '<label class="se-field"><span>错题号</span><input id="sl-wrongs" placeholder="用逗号分隔，可空" value="' + (slNoHw ? '' : (draftVals ? esc(draftVals.wrongs) : (r && r.wrongs ? esc(r.wrongs.join(',')) : (slTmpVals ? esc(slTmpVals.wrongs) : '')))) + '" oninput="slotDraftSave()"' + (slNoHw ? ' disabled' : '') + '></label>' +
+    '<label class="se-field"><span>错题号</span><input id="sl-wrongs" aria-describedby="sl-wrongs-help" placeholder="如 1, 3, 5" value="' + (slNoHw ? '' : (draftVals ? esc(draftVals.wrongs) : (r && r.wrongs ? esc(r.wrongs.join(',')) : (slTmpVals ? esc(slTmpVals.wrongs) : '')))) + '" oninput="slCalc();slotDraftSave()"' + (slNoHw ? ' disabled' : '') + '></label>' +
     '</div>' +
-    '<div class="se-calc" id="sl-calc">' + (slNoHw ? '本次无作业，仅需选择日期' : (r ? '已保存：错误数 <b>' + (r.total-r.correct) + '</b>　正确率 <b>' + acc(r) + '%</b>' : '错误数 <b>—</b>　正确率 <b>—</b>')) + '</div>' +
-    '<div class="se-err" id="sl-err" style="display:none"></div>' +
-    '<div class="se-actions">' +
-    '<button class="btn mint sm" onclick="saveSlot()">' + (r ? '保存修改' : '完成打卡') + '</button>' +
-    '<button class="btn ghost sm" onclick="openSlot(' + slotEdit.idx + ')">取消</button>' +
-    (r ? '<button class="btn danger sm" onclick="deleteSlot()">删除该次记录</button>' : '') +
-    '<span style="margin-left:auto"></span>' +
-    '<button class="btn ghost sm" onclick="toggleSlotNoHw()">' + (slNoHw ? '取消无作业' : '本次无作业') + '</button>' +
-    '<button class="btn danger sm" onclick="markMissedToday()" ' + (slNoHw
+    slotEditorFeedback(slNoHw ? '本次无作业，仅需选择日期'
+      : r ? '正确率 <b class="' + accClass(acc(r)) + '">' + acc(r) + '%</b> · 错误数 <b>' + (r.total-r.correct) + '</b>'
+      : '正确率 <b>—</b> · 错误数 <b>—</b>') +
+    '<div class="se-actions"><div class="se-secondary">' +
+    '<button class="btn ghost sm" data-workspace-focus="slot-no-homework" onclick="toggleSlotNoHw()">' + (slNoHw ? '取消无作业' : '本次无作业') + '</button>' +
+    '<button class="btn ghost sm se-mark-missed" onclick="markMissedToday()" ' + (slNoHw
       ? 'disabled title="无作业态下不可登记未交；如需登记请先「取消无作业」"'
-      : 'title="按本表单选择的日期登记该生该科目未交，并在打卡格子中生成对应的一次（正确率 0%、错题 0）；日期留空默认今天，可补登历史日期"') + '>今日未交</button>' +
-    '</div></div>';
+      : 'title="按表单日期登记未交，日期留空时使用今天"') + '>今日未交</button>' +
+    (r ? '<button class="btn danger sm" onclick="deleteSlot()">删除该次记录</button>' : '') +
+    '</div><div class="se-primary"><button class="btn ghost sm" onclick="openSlot(' + slotEdit.idx + ')">取消</button>' +
+    '<button class="btn mint sm se-save" onclick="saveSlot()">' + (r ? '保存修改' : '完成打卡') + '</button>' +
+    '</div></div></div>';
 }
 /* 当次编辑实时计算 */
 function slCalc(){
@@ -1754,16 +1833,16 @@ function slCalc(){
   const box = document.getElementById('sl-calc');
   if(!isNaN(total) && !isNaN(correct) && total>0 && correct>=0 && correct<=total){
     const a = Math.round(correct/total*100);
-    box.innerHTML = '错误数 <b>' + (total-correct) + '</b>　正确率 <b style="color:' +
-      (a>=85?'var(--mint-d)':(a>=60?'#B9802A':'var(--red)')) + '">' + a + '%</b>';
+    box.innerHTML = '正确率 <b class="' + accClass(a) + '">' + a + '%</b> · 错误数 <b>' + (total-correct) + '</b>';
   } else {
-    box.innerHTML = '错误数 <b>—</b>　正确率 <b>—</b>';
+    box.innerHTML = '正确率 <b>—</b> · 错误数 <b>—</b>';
   }
   // 非满分时错题号必填：红框 + 必填提示，填写后自动恢复
   const w = document.getElementById('sl-wrongs');
   if(w){
     const need = !isNaN(total) && !isNaN(correct) && total>0 && correct>=0 && correct<total;
     const filled = w.value.trim().length > 0;
+    w.setAttribute?.('aria-invalid', String(need && !filled));
     if(need && !filled){
       w.style.borderColor = 'var(--red)';
       w.style.background = '#FDF1F1';
@@ -1771,7 +1850,7 @@ function slCalc(){
     } else {
       w.style.borderColor = '';
       w.style.background = '';
-      w.placeholder = '错题号（用逗号分隔，可空）';
+      w.placeholder = '如 1, 3, 5';
     }
   }
 }

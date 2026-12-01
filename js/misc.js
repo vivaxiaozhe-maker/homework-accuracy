@@ -127,15 +127,31 @@ function toggleLetterBar(kind){
   letterBarOpen[kind] = !letterBarOpen[kind];
   if(kind==='stu') renderStats(); else renderAlumni();
 }
-// 筛选条：A–Z + # 横排可横滚（sub-chip 风格），有选中时末尾「清除筛选」
-function letterBarHtml(letters, kind){
-  if(!letterBarOpen[kind] && !letters.length){
-    return '<div class="letter-bar"><span class="sub-chip letter-toggle" tabindex="0" onclick="toggleLetterBar(\'' + kind + '\')" title="展开首字母筛选">A-Z ▸</span></div>';
+function renderStudentFilter(el, html){
+  if(!el || el.innerHTML===html) return;
+  const focused = document.activeElement;
+  const key = el.contains?.(focused) ? focused.dataset.filterFocus : '';
+  el.innerHTML = html;
+  if(key){
+    const controls = el.querySelectorAll('[data-filter-focus]');
+    const target = Array.from(controls).find(control=>control.dataset.filterFocus===key) || controls[0];
+    target?.focus({preventScroll:true});
   }
-  return '<div class="letter-bar">' +
-    '<span class="sub-chip letter-toggle" tabindex="0" onclick="toggleLetterBar(\'' + kind + '\')" title="收起首字母筛选">A-Z ▾</span>' +
-    LETTER_LIST.map(l=>'<span class="sub-chip letter-chip' + (letters.indexOf(l)!==-1?' active':'') + '" tabindex="0" onclick="toggleLetter(\'' + kind + '\',\'' + l + '\')">' + l + '</span>').join('') +
-    (letters.length ? '<span class="sub-chip letter-clear" tabindex="0" onclick="clearLetters(\'' + kind + '\')">清除筛选</span>' : '') +
+}
+// 首字母选择与其他筛选取交集，收起时保留同一位置的入口
+function letterBarHtml(letters, kind){
+  const open = letterBarOpen[kind] || letters.length > 0;
+  const id = kind + '-letter-options';
+  const toggle = '<button type="button" class="btn ghost sm letter-toggle" aria-label="首字母筛选" aria-expanded="' + open +
+    '" aria-controls="' + id + '" data-filter-focus="toggle" onclick="toggleLetterBar(\'' + kind + '\')">A–Z <span aria-hidden="true">' +
+    (open ? '▴' : '▾') + '</span></button>';
+  return toggle + '<div class="student-letter-options" id="' + id + '" role="group" aria-label="选择首字母"' + (open ? '' : ' hidden') + '>' +
+    (open ? LETTER_LIST.map(letter=>{
+      const active = letters.includes(letter);
+      return '<button type="button" class="sub-chip letter-chip' + (active?' active':'') + '" aria-pressed="' + active +
+        '" data-filter-focus="' + letter + '" onclick="toggleLetter(\'' + kind + '\',\'' + letter + '\')">' + letter + '</button>';
+    }).join('') : '') +
+    (letters.length ? '<button type="button" class="btn ghost sm letter-clear" data-filter-focus="clear" onclick="clearLetters(\'' + kind + '\')">清除筛选</button>' : '') +
     '</div>';
 }
 /* ---- 键盘可达与弹窗 Esc（v1.8.4 UI-06） ----
@@ -145,6 +161,7 @@ document.body.addEventListener('keydown', function(e){
   if(!e || !e.target || !e.target.classList) return;
   if(e.key === 'Enter' || e.key === ' '){
     const t = e.target;
+    if(t.tagName === 'BUTTON') return;
     if(t.classList.contains('sub-chip') || t.classList.contains('today-grp-head') || t.classList.contains('ta-group-head') || t.classList.contains('owner-tag')){
       if(e.key === ' ' && e.preventDefault) e.preventDefault();
       if(t.click) t.click();
@@ -218,6 +235,8 @@ function switchTab(name, scrollTop){
   stuQuery = ''; alumniQuery = ''; stuLetters = []; alumniLetters = [];
   const ss = document.getElementById('stu-search'); if(ss) ss.value = '';
   const as = document.getElementById('alumni-search'); if(as) as.value = '';
+  document.getElementById('pane-stats').classList.remove('student-detail-open');
+  document.getElementById('pane-alumni').classList.remove('student-detail-open');
   document.querySelectorAll('.nav-btn,.tab-btn').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
   document.querySelectorAll('.tab-pane').forEach(p=>p.classList.toggle('active', p.id==='pane-'+name));
   document.getElementById('today-overview').hidden = name !== 'today';

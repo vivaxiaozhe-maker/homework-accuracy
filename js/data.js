@@ -22,7 +22,7 @@ const SS_SESSION = 'wb_ha_v2_session';
 const LS_SUBJECTS = 'wb_ha_v2_subjects';  // mock 模式科目树覆盖值（API 模式以服务端 settings 为准）
 const LS_HOMEWORK_CYCLE = 'wb_ha_v2_homework_cycle';  // mock 模式作业周期（API 模式以服务端 settings 为准）
 const LS_DELETED_USERS = 'wb_ha_v2_deleted_users';  // 账号删除 tombstone（v1.9.2 NEW-01）：用户名永久锁定
-const APP_VERSION = 'v1.17.0';  // 版本号：登录页/侧栏脚注共用（静态文本处手工同步）
+const APP_VERSION = 'v1.18.0';  // 版本号：登录页/侧栏脚注共用（静态文本处手工同步）
 const HOMEWORK_CYCLE_DEFAULT = 14;
 let homeworkCycleDays = HOMEWORK_CYCLE_DEFAULT;  // 全局作业周期：逾期判定的无动态天数（1–30 天）
 function normalizeHomeworkCycle(v){
@@ -682,13 +682,15 @@ const HttpApi = {
   setPlan(b){ return this._req('POST', '/api/plan/set', b); },
   // 学生 JSON 列合并式更新（评语/学习计划与建议/模考/科目列表；整体提交该列）
   updateSubjFields(id, fields){ return this._req('PUT', '/api/students/' + id + '/subj-fields', fields); },
-  // 计划审批：先本地乐观更新（含前端校验），再持久化；失败重取回滚
+  // 申请必须沿用服务端下发的 ID，待审批列表和撤回操作都引用同一条记录
   async createPlanRequest(b){
-    const local = LocalApi.createPlanRequest(b);
-    if(!local.ok) return local;
+    const user = currentUser;
     const r = await this._req('POST', '/api/plan-requests', b);
+    if(currentUser!==user) return r;
     if(!r.ok){ resyncState(); return r; }
-    return { ok: true, request: local.request };
+    if(!pool.planRequests.some(request=>request.id===r.request.id)) pool.planRequests.push(r.request);
+    refreshView();
+    return r;
   },
   async cancelPlanRequest(id){
     const r = await this._req('POST', '/api/plan-requests/' + id + '/cancel');

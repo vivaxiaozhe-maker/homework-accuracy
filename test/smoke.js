@@ -182,7 +182,7 @@ function ok(cond, name){
     && accGrp.indexOf('助教<span class="cnt">') < accGrp.indexOf('销售<span class="cnt">'), '组序：教务管理员 → 助教 → 销售');
   ok(/教务管理员<span class="cnt">1 个账号/.test(accGrp) && /助教<span class="cnt">3 个账号/.test(accGrp)
     && /销售<span class="cnt">1 个账号/.test(accGrp), '分组数量正确（教务 1 / 助教 3 / 销售 1）');
-  ok(html.indexOf('id="login-ver">v1.17.0') !== -1, '登录页版本号升至 v1.17.0');
+  ok(html.indexOf('id="login-ver">v1.18.0') !== -1, '登录页版本号升至 v1.18.0');
 
   /* ---- 账号删除（v1.9.2 NEW-01，mock 与 API 同规则）：tombstone + 阻断式 + 用户名锁定 ---- */
   {
@@ -349,9 +349,9 @@ function ok(cond, name){
     && vm.runInContext("nameLetter('赵四')", ctx) === 'Z', '中文姓氏拼音首字母映射（罗→L、张→Z、赵→Z）');
   ok(vm.runInContext("nameLetter('Alice')", ctx) === 'A' && vm.runInContext("nameLetter('bob')", ctx) === 'B', '英文名取首字符大写');
   ok(vm.runInContext("nameLetter('乂安')", ctx) === '#' && vm.runInContext("nameLetter('')", ctx) === '#', '未收录姓氏与空名归「#」');
-  ok(documentStub.getElementById('stu-letter-bar').innerHTML.indexOf('A-Z ▸') !== -1
+  ok(documentStub.getElementById('stu-letter-bar').innerHTML.includes('aria-expanded="false"')
     && documentStub.getElementById('stu-letter-bar').innerHTML.indexOf('letter-chip') === -1,
-    '字母索引默认折叠为「A-Z ▸」（v1.9.2 UI-03）');
+    '字母索引默认显示折叠的 A–Z 按钮');
   vm.runInContext("toggleLetterBar('stu')", ctx);
   ok(documentStub.getElementById('stu-letter-bar').innerHTML.indexOf('>#<') !== -1, '现有学生页筛选条展开渲染 A–Z + #');
   vm.runInContext("toggleLetterBar('alumni')", ctx);
@@ -507,8 +507,8 @@ function ok(cond, name){
   /* ---- UI-06（v1.9.2）：键盘可达 tabindex + Esc 关闭弹窗 + 初始焦点 ---- */
   wb.setQuickEntry({gid:ui2Stu.id, subject:(ui2Stu.subjects && ui2Stu.subjects[0]) || Object.keys(ui2Stu.subjPlans||{})[0]});
   wb.renderStats();
-  ok(documentStub.getElementById('stu-list').innerHTML.indexOf('tabindex="0" onclick="toggleQuickEntry') !== -1,
-    'UI-06：科目徽章可键盘聚焦（tabindex=0）');
+  ok(/<button type="button" class="sub-chip[^>]+aria-expanded="true"[^>]+onclick="toggleQuickEntry/.test(documentStub.getElementById('stu-list').innerHTML),
+    'UI-06：以原生按钮打开科目并反馈展开状态');
   wb.renderToday();
   ok(documentStub.getElementById('today-list').innerHTML.indexOf('today-grp-head" id="today-group-head-') !== -1
     && documentStub.getElementById('today-list').innerHTML.indexOf('tabindex="0"') !== -1, 'UI-06：待办分组头可键盘聚焦');
@@ -1309,8 +1309,8 @@ function ok(cond, name){
   wb.doLogout();
 
   /* ---- 侧栏脚注按运行模式区分 + 带版本号：mock 保持「演示环境」静态文案（API 模式覆盖见 e2e 断言） ---- */
-  ok(html.indexOf('id="side-foot">演示环境 · 数据暂存本机 · v1.17.0') !== -1
-    && documentStub.getElementById('side-foot').textContent === '', 'mock 模式侧栏脚注为「演示环境 · 数据暂存本机 · v1.17.0」（未被覆盖）');
+  ok(html.indexOf('id="side-foot">演示环境 · 数据暂存本机 · v1.18.0') !== -1
+    && documentStub.getElementById('side-foot').textContent === '', 'mock 模式侧栏脚注为「演示环境 · 数据暂存本机 · v1.18.0」（未被覆盖）');
 
   /* ---- 转移归属：学生 + 记录 + 未交一并跟随 ---- */
   await wb.doLogin('admin', 'admin456', 'admin');
@@ -2337,9 +2337,8 @@ function ok(cond, name){
   ok(fcStu.subjFirstClass['竞赛 / AMC12'] === offDay(-5), '开课日期直改生效（不走审批）');
   // 注：此前审计测试已触发 5000 条 FIFO 裁剪，条数不再增长；断言最新一条为本次动作
   ok(wb.pool.auditLogs[wb.pool.auditLogs.length-1].action === '修改开课日期', '开课日期修改记审计日志');
-  // 搜索框位置：图表卡 → 搜索卡 → 明细卡
-  ok(html.indexOf('id="stats-chart-card"') < html.indexOf('id="stu-search"')
-    && html.indexOf('id="stu-search"') < html.indexOf('id="stu-list"'), '搜索框位于图表与学生明细之间');
+  ok(html.indexOf('id="stu-search"') < html.indexOf('id="stats-chart-card"')
+    && html.indexOf('id="stats-chart-card"') < html.indexOf('id="stu-list"'), '学生筛选常显在图表和名单上方');
   // 今日概览卡序：快速一览在「今天要处理」之前
   ok(html.indexOf('id="quick-grid"') < html.indexOf('id="today-list"'), '快速一览放在今天要处理之前');
   /* ---- 新版首页页头：动态日期、等宽指标与本地教研照片 ---- */
@@ -2746,6 +2745,15 @@ function ok(cond, name){
     && documentStub.getElementById('alumni-filter-meta').innerHTML.indexOf('清除')!==-1, 'N07-R 历史姓名输入框与筛选摘要同步');
   ok(n07rAlumniHtml.indexOf('sub-chip active')!==-1 && n07rAlumniHtml.indexOf('作业打卡')!==-1,
     'N07-R 历史同名组非首 ID 自动展开目标科目');
+  ok(n07rAlumniHtml.includes('id="alumni-rows"') && n07rAlumniHtml.includes('id="alumni-workspace"')
+    && n07rAlumniHtml.includes('历史作业记录') && n07rAlumniHtml.includes('aria-label="查看第 1 次作业"'),
+    '历史档案采用独立的名单和只读作业表，保留原定位记录');
+  vm.runInContext('openSlot(1)',ctx);
+  const n07rDetail = documentStub.getElementById('alumni-list').innerHTML;
+  ok(n07rDetail.includes('总题数 <b>10</b>') && n07rDetail.includes('错题 <b>1、2</b>')
+    && !n07rDetail.includes('id="sl-total"') && !n07rDetail.includes('补录成绩'),
+    '历史作业详情沿用实际题数和错题，只供查看');
+  vm.runInContext('openSlot(1)',ctx);
   vm.runInContext('clearAlumniFilters()',ctx);
   ok(vm.runInContext("alumniQuery==='' && alumniRange==='all' && alumniTaFilter==='all'",ctx)===true
     && documentStub.getElementById('alumni-search').value===''
@@ -2758,9 +2766,10 @@ function ok(cond, name){
   wb.pool.records = wb.pool.records.filter(r=>r.id!=='n07r-rec'); wb.setQuickEntry(null); wb.refreshView();
 
   /* ---- AUD-U06/U07：历史筛选紧凑布局与极窄屏图表两行网格 ---- */
-  ok(html.indexOf('class="card alumni-filter-card"')!==-1 && html.indexOf('class="alumni-range-filter"')!==-1
-    && allText.indexOf('.alumni-filter-card{display:grid')!==-1 && allText.indexOf('.alumni-filter-card #alumni-letter-bar{grid-column:1/-1')!==-1,
-    'AUD-U06 历史搜索/助教/范围采用紧凑网格且保留字母与摘要');
+  ok(html.indexOf('id="alumni-filter-card"')!==-1 && html.indexOf('class="alumni-range-filter"')!==-1
+    && html.indexOf('id="alumni-letter-bar"')!==-1 && html.indexOf('id="alumni-filter-meta"')!==-1
+    && allText.includes('.student-filter-row{display:flex;flex-wrap:wrap'),
+    'AUD-U06 历史搜索、助教、时间、首字母和摘要沿用可换行筛选栏');
   ok(allText.indexOf('@media(max-width:359px)')!==-1
     && allText.indexOf('#dash-subject-results .subj-cnt{grid-column:3;grid-row:1}')!==-1
     && allText.indexOf('#dash-subject-results .subj-bar{grid-column:1/-1;grid-row:2;width:100%}')!==-1,

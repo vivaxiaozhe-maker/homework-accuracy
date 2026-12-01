@@ -96,7 +96,7 @@ function ok(cond, name){
 
   /* ---- 模式探测 ---- */
   ok(wb.USE_API === true, '探测到 /api/health → 进入 API 模式');
-  ok(documentStub.getElementById('side-foot').textContent === '学情跟踪平台 · 内部系统 · v1.17.0', 'API 模式侧栏脚注为「内部系统」文案并带版本号');
+  ok(documentStub.getElementById('side-foot').textContent === '学情跟踪平台 · 内部系统 · v1.18.0', 'API 模式侧栏脚注为「内部系统」文案并带版本号');
   ok(documentStub.getElementById('login-demo').style.display === 'none', 'API 模式隐藏演示账号提示');
   ok(documentStub.getElementById('login-screen').style.display === 'flex', '未登录显示登录页');
 
@@ -905,6 +905,22 @@ function ok(cond, name){
   require('../server/db.js').prepare("DELETE FROM missed WHERE student_id = 'r02-tx-stu'").run();
   require('../server/db.js').prepare("DELETE FROM students WHERE id = 'r02-tx-stu'").run();
   await wb.resyncState();
+
+  // 刚提交的计划申请可以直接撤回，列表与接口使用同一个服务端 ID。
+  await wb.doLogin('ta1', 'ta654321', 'ta');
+  const planStudent = 'e2e-plan-id';
+  const planSubject = '学科 / AP / 统计';
+  const addedPlanStudent = await wb.HttpApi.addStudent({id:planStudent,name:'计划撤回测试',gradYear:'2027'});
+  const firstPlan = await wb.HttpApi.setPlan({studentId:planStudent,subject:planSubject,plan:3,firstClassDate:'2026-10-01'});
+  await wb.resyncState();
+  const submitted = await wb.Api.createPlanRequest({studentId:planStudent,subject:planSubject,newPlan:4});
+  const seenRequest = wb.Api.pendingPlanRequest(planStudent, planSubject);
+  const storedRequest = require('../server/db.js').prepare('SELECT id FROM plan_requests WHERE student_id = ?').get(planStudent);
+  ok(addedPlanStudent.ok && firstPlan.ok && submitted.ok && !!storedRequest && seenRequest?.id===storedRequest.id,
+    '计划申请提交后，待审批列表使用服务端返回的 ID');
+  const withdrawn = seenRequest && await wb.Api.cancelPlanRequest(seenRequest.id);
+  ok(withdrawn?.ok && !wb.Api.pendingPlanRequest(planStudent, planSubject),
+    '同一页面可以立即撤回刚提交的申请，待审批状态同步消失');
 
   console.log('\ne2e 断言：' + (pass + fail) + ' 项，PASS ' + pass + '，FAIL ' + fail);
   srv.close();

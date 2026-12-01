@@ -382,6 +382,7 @@ function dashGotoStudent(studentId, subject){
   renderStats();
   const btn = document.getElementById('dash-return-btn');
   if(btn) btn.style.display = '';
+  revealStudentWorkspace();
 }
 function dashReturnDashboard(){
   switchTab('dashboard');

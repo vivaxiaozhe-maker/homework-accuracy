@@ -9,6 +9,7 @@ const { auth } = require('./auth');
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '3000', 10);
+const localHttpPreview = process.env.XUEQING_LOCAL_HTTP_PREVIEW === '1' && app.get('env') !== 'production';
 
 /* 生产 Nginx 仅从 127.0.0.1:3000 转发并写入 X-Forwarded-For。
    只信任 loopback 代理：经本机反代时按真实客户端 IP 限流；外部直连 3000 时忽略伪造 XFF。 */
@@ -25,6 +26,8 @@ app.use(helmet({
       'script-src': ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net'],
       'script-src-attr': ["'unsafe-inline'"],
       'style-src': ["'self'", "'unsafe-inline'"],
+      // Safari 会把本地 HTTP 预览的样式和脚本也升级成 HTTPS。
+      'upgrade-insecure-requests': localHttpPreview ? null : [],
       'img-src': ["'self'", 'data:', 'blob:', 'https://mp.weixin.qq.com']  // mp.weixin.qq.com：家长绑定二维码图片
     }
   }
