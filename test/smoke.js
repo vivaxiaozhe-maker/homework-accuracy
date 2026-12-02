@@ -182,7 +182,7 @@ function ok(cond, name){
     && accGrp.indexOf('助教<span class="cnt">') < accGrp.indexOf('销售<span class="cnt">'), '组序：教务管理员 → 助教 → 销售');
   ok(/教务管理员<span class="cnt">1 个账号/.test(accGrp) && /助教<span class="cnt">3 个账号/.test(accGrp)
     && /销售<span class="cnt">1 个账号/.test(accGrp), '分组数量正确（教务 1 / 助教 3 / 销售 1）');
-  ok(html.indexOf('id="login-ver">v1.19.0') !== -1, '登录页版本号升至 v1.19.0');
+  ok(html.indexOf('id="login-ver">v1.19.1') !== -1, '登录页版本号升至 v1.19.1');
 
   /* ---- 账号删除（v1.9.2 NEW-01，mock 与 API 同规则）：tombstone + 阻断式 + 用户名锁定 ---- */
   {
@@ -794,7 +794,9 @@ function ok(cond, name){
   ok(/id="today-grp-miss"[\s\S]*?today-grp-body">/.test(todayHtmlA), '默认展开最紧急非空组（未交）');
   // 未交永不升级：登记超作业周期的 al-m1 仍在未交组，徽章「未交 · 已 N 天」，无宽限/升级文案残留
   const missGrpA = todayHtmlA.split('id="today-grp-miss"')[1] || '';
-  ok(missGrpA.indexOf('未交 · 已 20 天') !== -1 && missGrpA.indexOf('未交 · 已 1 天') !== -1, '未交行徽章「未交 · 已 N 天」（-20/-1 天两条，跨科目同组）');
+  ok(missGrpA.indexOf('title="未交 · 已 20 天"') !== -1 && missGrpA.indexOf('title="未交 · 已 1 天"') !== -1
+    && missGrpA.indexOf('today-state-sub">已 20 天') !== -1 && missGrpA.indexOf('today-state-main">未交') !== -1,
+    '未交状态主行显示未交、副行显示天数并保留完整提示');
   ok(missGrpA.indexOf('宽限') === -1 && todayHtmlA.indexOf('宽限') === -1, '新口径无「宽限」旧文案残留');
   // 点击分段后仅渲染逾期组，原优先级与欠账文案保持
   vm.runInContext("todayCatGo('overdue')", ctx);
@@ -1309,8 +1311,8 @@ function ok(cond, name){
   wb.doLogout();
 
   /* ---- 侧栏脚注按运行模式区分 + 带版本号：mock 保持「演示环境」静态文案（API 模式覆盖见 e2e 断言） ---- */
-  ok(html.indexOf('id="side-foot">演示环境 · 数据暂存本机 · v1.19.0') !== -1
-    && documentStub.getElementById('side-foot').textContent === '', 'mock 模式侧栏脚注为「演示环境 · 数据暂存本机 · v1.19.0」（未被覆盖）');
+  ok(html.indexOf('id="side-foot">演示环境 · 数据暂存本机 · v1.19.1') !== -1
+    && documentStub.getElementById('side-foot').textContent === '', 'mock 模式侧栏脚注为「演示环境 · 数据暂存本机 · v1.19.1」（未被覆盖）');
 
   /* ---- 转移归属：学生 + 记录 + 未交一并跟随 ---- */
   await wb.doLogin('admin', 'admin456', 'admin');
@@ -2301,7 +2303,7 @@ function ok(cond, name){
   ok(fcTodayHtml.indexOf('fc-miss-1') === -1 && fcTodayHtml.indexOf('AMC12') === -1, '未开课的未交不进入今天要处理');
   const fc2Pos = fcTodayHtml.indexOf("resolveMissed('fc-miss-2')");
   const fc2Row = fcTodayHtml.slice(Math.max(0, fc2Pos - 300), fc2Pos);
-  ok(fc2Pos !== -1 && fc2Row.indexOf('未交 · 已 2 天') !== -1 && fc2Row.indexOf('宽限') === -1 && fc2Row.indexOf('>逾期<') === -1,
+  ok(fc2Pos !== -1 && fc2Row.indexOf('today-state-sub">已 2 天') !== -1 && fc2Row.indexOf('宽限') === -1 && fc2Row.indexOf('>逾期<') === -1,
     '未交行徽章「未交 · 已 N 天」（新口径，无宽限/升级文案）');
   // 停滞提醒抑制：fc 在未来 → 不提醒
   fcStu.subjPlans = fcStu.subjPlans || {};

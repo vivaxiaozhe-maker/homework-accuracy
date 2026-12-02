@@ -366,8 +366,10 @@ main{--page-gutter:24px;flex:1;min-width:0;padding:0 var(--page-gutter) 72px;mar
 .today-detail{font-variant-numeric:tabular-nums}
 .today-person .tag{margin:2px 0 0}
 .today-entry-state{min-width:0;overflow-wrap:anywhere}
-.today-state{display:inline-flex;align-items:baseline;gap:7px;color:#884B10;font-size:13px}
-.today-state::before{content:'';display:block;flex:0 0 6px;height:6px;border-radius:50%;background:#B36B1E;align-self:center}
+.today-state{display:grid;grid-template-columns:6px auto;column-gap:7px;align-items:center;color:#884B10;font-size:13px}
+.today-state::before{content:'';display:block;width:6px;height:6px;border-radius:50%;background:#B36B1E;grid-column:1;grid-row:1;justify-self:center}
+.today-state-main{grid-column:2;grid-row:1;white-space:nowrap;font-weight:600}
+.today-state-sub{grid-column:2;grid-row:2;white-space:nowrap;font-size:11px;font-weight:400;color:#9A713E}
 .today-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .today-actions .btn{white-space:nowrap;justify-content:center}
 .today-tasks .btn.ghost.today-record-btn{

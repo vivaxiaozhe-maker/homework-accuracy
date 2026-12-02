@@ -222,7 +222,7 @@ function renderToday(){
     });
   });
 
-  const renderEntry = ({name, subject, ownerId, sample, detail, status, statusTitle, badge, actions}) => {
+  const renderEntry = ({name, subject, ownerId, sample, detail, status, statusSub, statusTitle, badge, actions}) => {
     const subjectText = shortSubject(subject || '未指定科目');
     return '<div class="todo-item today-entry">' +
       '<div class="today-person"><span class="who">' + esc(name) + '</span>' +
@@ -230,7 +230,9 @@ function renderToday(){
       (sample ? '<span class="tag sample">示例</span>' : '') + '</div>' +
       '<div class="today-meta">' + (admin ? '<span title="负责助教">' + esc(ownerName(ownerId)) + '</span>' : '') +
       '<span class="today-detail">' + esc(detail) + '</span></div>' +
-      '<div class="today-entry-state"><span class="today-state" title="' + esc(statusTitle || status) + '">' + esc(status) + '</span>' +
+      '<div class="today-entry-state"><span class="today-state" title="' + esc(statusTitle || status) + '">' +
+      '<span class="today-state-main">' + esc(status) + '</span>' +
+      (statusSub ? '<span class="today-state-sub">' + esc(statusSub) + '</span>' : '') + '</span>' +
       badge + '</div><div class="today-actions">' + actions + '</div></div>';
   };
 
@@ -242,8 +244,8 @@ function renderToday(){
       '<button class="btn ghost sm" onclick="removeMissed(\'' + esc(jsStr(m.id)) + '\')" title="删除该未交记录">删除</button>';
     return renderEntry({
       name:stuName(m.studentId), subject:m.subject, ownerId:m.ownerId, sample:m.sample,
-      detail:'未交日期 ' + m.date, status:mDays >= 1 ? '未交 · 已 ' + mDays + ' 天' : '未交 · 今天登记',
-      statusTitle:'登记未交，需补录或催办', badge:snoozeBadgeHtml(amap, 'miss', m.id),
+      detail:'未交日期 ' + m.date, status:'未交', statusSub:mDays >= 1 ? '已 ' + mDays + ' 天' : '今天登记',
+      statusTitle:mDays >= 1 ? '未交 · 已 ' + mDays + ' 天' : '未交 · 今天登记', badge:snoozeBadgeHtml(amap, 'miss', m.id),
       actions:openActions +
         '<button class="btn ghost sm" onclick="alertSnooze(\'miss\',\'' + esc(jsStr(m.id)) + '\')" title="今天不再提醒，明天恢复显示（不解决问题，只是暂缓）">稍后处理</button>' +
         '<button class="btn ghost sm" onclick="alertShelve(\'' + esc(jsStr(m.id)) + '\')" title="家长侧等暂不可控的情况：长期退出待办，可在已处理事项查看；未交记录本身保留">搁置</button>'
