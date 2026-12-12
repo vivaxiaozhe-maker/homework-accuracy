@@ -925,6 +925,7 @@ main{--page-gutter:24px;flex:1;min-width:0;padding:0 var(--page-gutter) 72px;mar
 .dash-legend span{display:inline-flex;align-items:center;gap:8px}
 .dash-legend span::before{content:'';width:18px;height:10px;background:#E6AFAC;border-radius:2px}
 .dash-legend span+span::before{background:linear-gradient(#392F2B,#392F2B) center/100% 2px no-repeat,radial-gradient(circle,#392F2B 3px,transparent 3.5px)}
+.dash-trend-note{text-align:center;color:var(--workspace-muted);font-size:11px;margin-top:6px}
 .dash-table-wrap{max-height:360px;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:10px}
 .dash-table{width:100%;border-collapse:collapse;font-size:12px;background:var(--card)}
 .dash-table th,.dash-table td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;font-variant-numeric:tabular-nums}

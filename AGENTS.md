@@ -6,7 +6,7 @@
 
 火箭学院内部系统：助教记录学生作业正确率/未交/模考/评语，教务管理全局，销售只读。家长通过微信服务号收模板消息推送（作业成绩/模考预约/模考成绩三类），点开 H5 落地页看详情。
 
-- 生产：https://xueqing.rocketacademy.com.cn（阿里云 ECS `root@47.113.184.105`，SSH 免密已配好，pm2 进程名 `xueqing`）。当前线上 v1.19.1（提交 `3e3fd38`）。发布、备份、回滚和未覆盖项见 `docs/ui-upgrade/release-checklist.md` 和 `docs/ui-upgrade/evidence/production-v1.19.1.md`
+- 生产：https://xueqing.rocketacademy.com.cn（阿里云 ECS `root@47.113.184.105`，SSH 免密已配好，pm2 进程名 `xueqing`）。当前线上 v1.20.0（提交 `b487ab1`）。发布、备份、回滚和未覆盖项见 `docs/ui-upgrade/release-checklist.md` 和 `docs/ui-upgrade/evidence/production-v1.20.0.md`
 - 演示站：GitHub Pages（仓库 github.com/vivaxiaozhe-maker/homework-accuracy，push 即更新，mock 模式数据存 localStorage）
 - 微信服务号密钥：只在生产服务器 `/opt/xueqing/ecosystem.config.js`，**不入库**
 
@@ -39,8 +39,8 @@
 
 ## 工程规约
 
-- **版本号**：功能或行为变更必升版（当前线上与仓库均为 v1.19.1；纯文档不升）。源文件 `学生作业正确率.html` 的 `#login-ver`+`#side-foot`、`js/data.js` `APP_VERSION`、smoke/e2e 版本断言同步；再从源文件 `cp` 到 `index.html`、`dist/index.html` 并用 `cmp` 校验
-- **测试**：三套全绿才交付——`node test/smoke.js`（当前 620 项）、`node test/e2e.api.js`（183 项）、`cd server && npm test --cache /tmp/npm-cache-xueqing`（475 项，9 个里程碑套件）。CSS 纯改动只跑 smoke；逻辑改动加 e2e；server 改动跑后端。大版本候选另跑 `node test/ui-upgrade-matrix.js`（112 项证据台账）和 `node test/ui-upgrade-fixtures.js`（空/基础/扩展/分页边界）
+- **版本号**：功能或行为变更必升版（当前线上 v1.20.0，仓库候选 v1.20.1；纯文档不升）。源文件 `学生作业正确率.html` 的 `#login-ver`+`#side-foot`、`js/data.js` `APP_VERSION`、smoke/e2e 版本断言同步；再从源文件 `cp` 到 `index.html`、`dist/index.html` 并用 `cmp` 校验
+- **测试**：三套全绿才交付——`node test/smoke.js`（当前 652 项）、`node test/e2e.api.js`（183 项）、`cd server && npm test --cache /tmp/npm-cache-xueqing`（475 项，9 个里程碑套件）。CSS 纯改动只跑 smoke；逻辑改动加 e2e；server 改动跑后端。大版本候选另跑 `node test/ui-upgrade-matrix.js`（112 项证据台账）和 `node test/ui-upgrade-fixtures.js`（空/基础/扩展/分页边界）
 - **发布授权**：Git commit/push、生产备份和生产部署**每次都要用户明确授权**，不存在长期授权，AGENTS 不能自行扩权。大版本、后端、依赖或数据相关发布按 `docs/ui-upgrade/release-checklist.md`：在线备份 → 隔离恢复演练 → 隔离预发布 → 先后端再前端 → 线上验证
 - **`deploy.sh` 限制**：脚本会同步副本、跑 smoke、`git add -A`、push、scp 并重启；没有备份，且不保证“先后端再前端”。仅在用户明确同意且确认为小前端改动时使用；大版本按上面的受控流程手工执行。运行期间禁止其他进程改文件
 - **GitHub 网络**：repo 已配 `http.version=HTTP/1.1`（必须，HTTP/2 易挂）；443 断流时让用户开全局代理。不要擅自绕过 Git 直接 scp 生产来“补提交”，生产发布和 Git 操作都必须已获当次授权
@@ -63,10 +63,12 @@
 - **小活不派子代理**：边界清楚、单文件级的小改由主代理直接改（成本约为派代理的 1/5）；子代理只用于跨多文件的大功能
 - **任务书钉锚点**：派子代理时把行号/函数名/文件路径写进 brief，减少其探索消耗；涉及前后端联动的方案，两端改动点都在方案阶段钉死，避免"后端改了前端没跟上"式返工
 - **测试分层**：迭代期只跑受影响套件，部署前才跑全量三套
-- 测试断言总量不省（smoke 620＋e2e 183＋服务端 475，合计 1,278 项是线上零事故的保障）
+- 测试断言总量不省（smoke 652＋e2e 183＋服务端 475，合计 1,310 项是线上零事故的保障）
 
 ## 小改动精简交付（2026-10 与用户确认）
 
+- **微小改动单轮交付（2026-12 与用户确认）**：一处文案/折行等局部修复，按“目标代码附近阅读 → 修改 → 受影响测试一次 → UI 变化最多一次浏览器确认 → 获当次授权后一次 commit/push → 一个远端脚本完成备份、替换和核心线上检查 → 简短发布记录与团队更新日志”执行
+- **微小改动禁止重复**：不翻历史发布证据或完整清单；不做多层哈希/内容校验，仓库与公网实际响应最多对比一次；不重复搭建浏览器场景；不写长篇发布报告或额外第二轮文档提交。备份、版本、health、登录负向探测、error log 和业务计数检查仍保留
 - **先按改动规模选流程**：1–3 个文件的局部修复，且无 schema、权限、依赖或数据迁移时，不套用大版本的完整验收链；不得为了形式完整重复消耗额度
 - **验证不重复**：实现后跑受影响测试一次，发布前只做必要的最终核对；同一浏览器场景不重复搭建、重复截图、重复验收。明显 UI 行为变化才补浏览器检查
 - **微小后端改动可省隔离预发布**：无 schema/权限/依赖变化时，保留生产备份，受控发布后检查 health、版本、错误日志和关键只读接口即可；大改动仍按完整清单执行

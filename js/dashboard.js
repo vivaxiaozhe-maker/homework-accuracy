@@ -351,7 +351,7 @@ function dashToggleTrendTable(table = !dashTrendTable){
   renderDashTrend(dashLastData.trend,dashOwner==='all' ? '全部助教' : ownerName(dashOwner));
 }
 
-// 两种视图共用固定 30 天序列。无评分的日期保留次数，折线留空。
+// 两种视图共用固定 30 天序列。无评分日期不补 0 分；连续日期用实线，跨空档用浅灰虚线。
 function renderDashTrend(series,ownerLabel){
   const host = document.getElementById('dash-trend');
   document.getElementById('dash-trend-scope').textContent = '固定近 30 天 · ' + ownerLabel;
@@ -377,14 +377,31 @@ function renderDashTrend(series,ownerLabel){
     }).join('') +
     '<canvas aria-hidden="true" width="1800" height="240"></canvas></div>' +
     '<div class="dash-axis" aria-hidden="true">' + ticks(100,'%') + '</div></div>' +
-    '<div class="dash-legend"><span>录入次数</span><span>平均正确率</span></div>';
+    '<div class="dash-legend"><span>录入次数</span><span>平均正确率</span></div>' +
+    '<div class="dash-trend-note">无成绩日不补 0 分，空档以虚线连接</div>';
   const canvas = document.querySelector('#dash-trend canvas');
   if(!canvas) return;
   const ctx = canvas.getContext('2d');
-  ctx.lineWidth = 2.5;
-  ctx.strokeStyle = ctx.fillStyle = '#392F2B';
   const cx = i=>(i+.5)*canvas.width/series.length;
   const cy = avg=>3+(100-avg)*(canvas.height-6)/100;
+  // 空档仅作视觉衔接，不代表这些日期有成绩或按 0 分计算。
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#B8B0AA';
+  ctx.setLineDash([6,5]);
+  ctx.beginPath();
+  let previous = -1;
+  series.forEach(({avg},i)=>{
+    if(avg===null) return;
+    if(previous >= 0 && i-previous > 1){
+      ctx.moveTo(cx(previous),cy(series[previous].avg));
+      ctx.lineTo(cx(i),cy(avg));
+    }
+    previous = i;
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = ctx.fillStyle = '#392F2B';
   ctx.beginPath();
   series.forEach(({avg},i)=>{
     if(avg===null) return;

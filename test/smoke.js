@@ -183,7 +183,7 @@ function ok(cond, name){
     && accGrp.indexOf('助教<span class="cnt">') < accGrp.indexOf('销售<span class="cnt">'), '组序：教务管理员 → 助教 → 销售');
   ok(/教务管理员<span class="cnt">1 个账号/.test(accGrp) && /助教<span class="cnt">3 个账号/.test(accGrp)
     && /销售<span class="cnt">1 个账号/.test(accGrp), '分组数量正确（教务 1 / 助教 3 / 销售 1）');
-  ok(html.indexOf('id="login-ver">v1.20.0') !== -1, '登录页版本号升至 v1.20.0');
+  ok(html.indexOf('id="login-ver">v1.20.1') !== -1, '登录页版本号升至 v1.20.1');
 
   /* ---- 账号删除（v1.9.2 NEW-01，mock 与 API 同规则）：tombstone + 阻断式 + 用户名锁定 ---- */
   {
@@ -1316,8 +1316,8 @@ function ok(cond, name){
   wb.doLogout();
 
   /* ---- 侧栏脚注按运行模式区分 + 带版本号：mock 保持「演示环境」静态文案（API 模式覆盖见 e2e 断言） ---- */
-  ok(html.indexOf('id="side-foot">演示环境 · 数据暂存本机 · v1.20.0') !== -1
-    && documentStub.getElementById('side-foot').textContent === '', 'mock 模式侧栏脚注为「演示环境 · 数据暂存本机 · v1.20.0」（未被覆盖）');
+  ok(html.indexOf('id="side-foot">演示环境 · 数据暂存本机 · v1.20.1') !== -1
+    && documentStub.getElementById('side-foot').textContent === '', 'mock 模式侧栏脚注为「演示环境 · 数据暂存本机 · v1.20.1」（未被覆盖）');
 
   /* ---- 转移归属：学生 + 记录 + 未交一并跟随 ---- */
   await wb.doLogin('admin', 'admin456', 'admin');
@@ -2457,6 +2457,23 @@ function ok(cond, name){
     && (bdTrendHtml.match(/dash-bar-lbl/g)||[]).length===30, 'N05 30 列均预留柱体轨道与标签槽');
   ok(allText.indexOf('.dash-bar-track{flex:0 0 120px')!==-1 && allText.indexOf('.dash-bar-lbl{width:100%;height:14px')!==-1,
     'N05 柱底与标签轨道高度固定一致');
+  const bdOriginalQuery = documentStub.querySelector;
+  const bdDraw = {dash:[],solid:0,dashed:0};
+  const bdCanvasCtx = {
+    lineWidth:0,strokeStyle:'',fillStyle:'',_dash:[],
+    setLineDash(v){ this._dash=v; bdDraw.dash.push(v.slice()); },
+    beginPath(){},moveTo(){},stroke(){},arc(){},fill(){},
+    lineTo(){ if(this._dash.length) bdDraw.dashed++; else bdDraw.solid++; }
+  };
+  documentStub.querySelector = function(sel){
+    if(sel==='#dash-trend canvas') return {width:1800,height:240,getContext:()=>bdCanvasCtx};
+    return bdOriginalQuery.call(this,sel);
+  };
+  vm.runInContext("renderDashTrend([{date:'d0',cnt:1,avg:80},{date:'d1',cnt:0,avg:null},{date:'d2',cnt:1,avg:90},{date:'d3',cnt:0,avg:null},{date:'d4',cnt:0,avg:null},{date:'d5',cnt:1,avg:70},{date:'d6',cnt:1,avg:75}],'测试')",ctx);
+  documentStub.querySelector = bdOriginalQuery;
+  ok(bdDraw.dashed===2 && bdDraw.solid===1 && bdDraw.dash[0].join(',')==='6,5' && bdDraw.dash[1].length===0
+    && documentStub.getElementById('dash-trend').innerHTML.includes('空档以虚线连接'),
+    '趋势空档用浅灰虚线连接，连续日期仍用实线且不补 0 分');
   // U03：助教行使用原生按钮，可键盘触发并提供就近状态/返回
   vm.runInContext("dashOwner='all';renderDashboard()",ctx);
   const bdTaHtml = documentStub.getElementById('dash-tas').innerHTML;
@@ -2802,7 +2819,7 @@ function ok(cond, name){
     'R06：纯空白草稿不与无草稿混淆');
   vm.runInContext("draftSave('r06-stu','r06-sub','comment',null)", ctx);
 
-  // v1.20.0：同一组虚构数据覆盖待办、看板、学生编辑与打卡，不发网络请求。
+  // v1.20.1：同一组虚构数据覆盖待办、看板、学生编辑与打卡，不发网络请求。
   ctx.check = ok;
   wb.setUseApi(true);
   await vm.runInContext(`(async ()=>{
