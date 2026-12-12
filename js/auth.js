@@ -345,7 +345,7 @@ function renderHomeworkCycle(){
   const input = document.getElementById('homework-cycle-days');
   if(input) input.value = String(homeworkCycleDays);
   const title = document.getElementById('dash-overdue-title');
-  if(title) title.textContent = '逾期科目（已开课有欠账 · 超 ' + homeworkCycleDays + ' 天没动静）';
+  if(title) title.textContent = '已开课有欠账 · 超 ' + homeworkCycleDays + ' 天没动静';
 }
 async function refreshHomeworkCycle(){
   const r = await Api.getHomeworkCycle();
@@ -589,20 +589,20 @@ document.getElementById('ns-ok').addEventListener('click', ()=>{
   const gradYear = document.getElementById('ns-gradyear').value;
   if(!name){ toast('请输入学生姓名'); return; }
   if(!gradYear){ toast('请选择毕业年份'); return; }
+  const nameClash = ownerId=>activeStudents().some(s=>s.ownerId===ownerId
+    && !editStuIds?.includes(s.id) && s.name.trim().toLowerCase()===name.toLowerCase());
   if(editStuIds){
     // 越权防护：只能编辑可见范围内的学生
     const denied = editStuIds.some(id=>{ const s = pool.students.find(x=>x.id===id); return !s || !canWriteOwner(s.ownerId); });
     if(denied){ toast('没有权限操作该数据'); return; }
-    // 编辑模式：同名冲突检查（排除本组）；拉丁字母不区分大小写，中文简繁视为不同姓名
-    const clash = activeStudents().some(s=>!editStuIds.includes(s.id) && s.name.trim().toLowerCase()===name.toLowerCase());
-    if(clash){ toast('已有另一位同名学生「' + name + '」，不能改成相同姓名。'); return; }
+    const firstStu = pool.students.find(x=>x.id===editStuIds[0]);
+    if(name!==firstStu.name.trim() && nameClash(firstStu.ownerId)){ toast('已有另一位同名学生「' + name + '」，不能改成相同姓名。'); return; }
     pool.students.forEach(s=>{ if(editStuIds.includes(s.id)){ s.name = name; s.school = school; s.gradYear = gradYear; } });
-    const firstStu = pool.students.find(x=>editStuIds.includes(x.id));
-    logAction('修改学生信息', 'student', name, (school || '无学校') + (gradYear ? ' · ' + gradYear + ' 届' : ''), {ownerId: firstStu ? firstStu.ownerId : undefined});
+    logAction('修改学生信息', 'student', name, (school || '无学校') + (gradYear ? ' · ' + gradYear + ' 届' : ''), {ownerId: firstStu.ownerId});
     apiPersist(HttpApi.updateStudent(editStuIds[0], {name: name, school: school, gradYear: gradYear}));  // 后端会同步同名组
   } else {
     if(!canWriteOwner(writeOwnerId())){ toast('没有权限操作该数据'); return; }  // 销售等只读角色不可新增
-    if(activeStudents().some(s=>s.name.trim().toLowerCase()===name.toLowerCase())){ toast('「' + name + '」已在现有学生中，同名不能重复录入。'); return; }
+    if(nameClash(writeOwnerId())){ toast('「' + name + '」已在现有学生中，同名不能重复录入。'); return; }
     const newStu = {id:uid(), name, school, gradYear, ownerId:writeOwnerId()};
     pool.students.push(newStu);
     logAction('新增学生', 'student', name, (school || '无学校') + (gradYear ? ' · ' + gradYear + ' 届' : ''));
@@ -771,7 +771,7 @@ function renderAlumniProfile(g){
 
   const gradedHistory = gradedRecs(recs);
   const lastGraded = lastGradedRec(recs);
-  const trend = studentTrendHtml(gradedHistory, recs.length ? '暂无评分记录' : '暂无记录');
+  const trend = studentTrendHtml(gradedHistory, recs.length ? '暂无评分记录' : '归档前无作业记录');
 
   // 分科目统计（含手动添加的学习科目），点击徽章可查看打卡情况（只读）
   const subMap = {};
@@ -970,6 +970,8 @@ function enterApp(){
     document.getElementById('nav-' + t).style.display = navVis.indexOf(t)>=0 ? '' : 'none';
     document.getElementById('tab-' + t).style.display = tabVis.indexOf(t)>=0 ? '' : 'none';
   });
+  document.getElementById('data-links').hidden = role !== 'admin';
+  document.getElementById('data-push-link').hidden = !USE_API;
   // 「数据管理」页的清理数据区块仅教务可见（助教只保留导出/导入；销售无此页签）
   document.getElementById('data-clean-zone').style.display = role==='admin' ? '' : 'none';
   // 导入恢复仅 mock 演示模式可用；API（生产）模式下隐藏并给提示（数据在服务器，防误以为可本地恢复）
@@ -985,9 +987,6 @@ function enterApp(){
   // 销售端搜索框提示语 + 隐藏图表卡与新增学生入口（只读查询）
   document.getElementById('stats-chart-card').style.display = role==='sales' ? 'none' : '';
   document.getElementById('btn-open-add-stu').style.display = role==='sales' ? 'none' : '';
-  // 图表口径按角色（v1.8.4 UI-04）：助教「我名下」，教务「全体学生」
-  const chartScope = document.getElementById('chart-scope');
-  if(chartScope) chartScope.textContent = role==='ta' ? '（我名下）' : '（全体学生）';
   // 导出文案按角色与模式区分（v1.8.4 UI-05）：助教「数据导出」（名下数据）；教务 API「业务数据导出」（不含附件与配置）
   const bct = document.getElementById('backup-card-title');
   const bch = document.getElementById('backup-hint');
@@ -1400,6 +1399,7 @@ function auditRowHtml(l){
 function renderAudit(){
   const list = document.getElementById('audit-list');
   if(!list) return;
+  document.getElementById('audit-scope').textContent = auditRange === 1 ? '今天' : (auditRange ? '近 ' + auditRange + ' 天' : '全部时间');
   if(USE_API){ renderAuditApi(false); return; }  // API 模式：搜索/筛选/分页全部由服务端完成
   const cntEl = document.getElementById('audit-count');
   const moreEl = document.getElementById('audit-more');

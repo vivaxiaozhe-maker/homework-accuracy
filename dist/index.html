@@ -43,7 +43,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>
       操作记录
     </button>
-    <div class="side-foot" id="side-foot">演示环境 · 数据暂存本机 · v1.19.1</div>
+    <div class="side-foot" id="side-foot">演示环境 · 数据暂存本机 · v1.20.0</div>
   </aside>
 
   <main>
@@ -73,7 +73,6 @@
     </header>
 
     <div id="sample-banner" class="sample-banner" style="display:none"></div>
-    <div id="backup-tip" class="backup-tip" style="display:none"></div>
 
     <!-- 今日概览 -->
     <section id="pane-today" class="tab-pane active">
@@ -96,7 +95,13 @@
           <h3>解绑审批 <span class="tag red" id="unbindreq-badge-card" style="display:none"></span></h3>
           <div id="unbindreq-pending"></div>
         </div>
-        <div id="today-cats" role="tablist" aria-label="待处理异常分类"></div>
+        <div class="today-tabs">
+          <div id="today-cats" role="tablist" aria-label="待处理异常分类"></div>
+          <details id="today-scope" class="today-scope" hidden>
+            <summary id="today-scope-title"></summary>
+            <p id="today-scope-note"></p>
+          </details>
+        </div>
         <div id="today-list" role="tabpanel" aria-label="待办事项"></div>
         <!-- 已处理事项统一回溯区（近 30 天；助教看自己名下，教务看全部；默认折叠） -->
         <div id="done-zone" style="display:none">
@@ -122,41 +127,52 @@
         <span class="dash-current" id="dash-current">当前：全部助教</span>
         <button type="button" class="btn ghost sm" id="dash-owner-reset" style="display:none" onclick="dashResetOwner()">返回全部助教</button>
       </div>
-      <div class="card">
+      <nav id="dash-links" class="section-links" aria-label="看板模块">
+        <button type="button" aria-controls="dash-section-overview" onclick="jumpSection(this)" aria-current="location">全局概览</button>
+        <button type="button" aria-controls="dash-section-alerts" onclick="jumpSection(this)">预警名单</button>
+        <button type="button" aria-controls="dash-section-trend" onclick="jumpSection(this)">录入趋势</button>
+        <button type="button" aria-controls="dash-section-tas" onclick="jumpSection(this)">助教维度对比</button>
+        <button type="button" aria-controls="dash-section-cats" onclick="jumpSection(this)">学科维度对比</button>
+      </nav>
+      <div class="card" id="dash-section-overview" tabindex="-1">
         <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>全局概览</h2>
         <div class="quick-grid" id="dash-overview"></div>
       </div>
-      <div class="card">
+      <div class="card" id="dash-section-alerts" tabindex="-1">
         <h2 class="management-alert-title"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>预警名单</h2>
         <div class="dash-alerts">
           <div>
-            <h3>低分学生（平均正确率 &lt;60%）</h3>
+            <h3>低分学生 <span id="dash-low-count"></span><small id="dash-low-scope"></small></h3>
             <div id="dash-alert-low"></div>
           </div>
           <div>
-            <h3 id="dash-overdue-title">逾期科目（已开课有欠账 · 超 14 天没动静）</h3>
+            <h3>逾期科目 <span id="dash-miss-count"></span><small>当前状态 · <span id="dash-overdue-title">已开课有欠账 · 超 14 天没动静</span></small></h3>
             <div id="dash-alert-miss"></div>
           </div>
           <div>
-            <h3>沉睡学生（≥7 天无记录）</h3>
+            <h3>沉睡学生 <span id="dash-sleep-count"></span><small>当前状态 · ≥7 天无记录</small></h3>
             <div id="dash-alert-sleep"></div>
           </div>
         </div>
-        <p class="hint">录入和正确率的区间统计按作业日期。逾期科目总数和沉睡学生反映当前状态。今日概览仅列出待处理的异常。</p>
       </div>
-      <div class="card">
-        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 21h18"/><path d="M6 21V10M11 21V4M16 21v-8M21 21v-4"/></svg>录入趋势（近 30 天）</h2>
+      <div class="card" id="dash-section-trend" tabindex="-1">
+        <div class="dash-trend-head">
+          <h2>录入趋势 <small id="dash-trend-scope"></small></h2>
+          <div role="group" aria-label="录入趋势（近 30 天）">
+            <button type="button" id="dash-chart-view" aria-controls="dash-trend" onclick="dashToggleTrendTable(false)">图表</button>
+            <button type="button" id="dash-table-view" aria-controls="dash-trend" onclick="dashToggleTrendTable(true)">表格</button>
+          </div>
+        </div>
         <div class="dash-trend" id="dash-trend"></div>
-        <p class="hint">柱高 = 当天录入次数；柱色 = 当天平均正确率（绿 ≥85 / 黄 60-84 / 红 <60 / 灰 无数据）。</p>
       </div>
-      <div class="card">
+      <div class="card" id="dash-section-tas" tabindex="-1">
         <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0116 0v1"/></svg>助教维度对比</h2>
         <div id="dash-ta-current" class="dash-ta-current" style="display:none"></div>
         <div id="dash-tas"></div>
-        <p class="hint">点击某位助教可下钻概览、预警、趋势与学科；助教对比保留横向全集，点「返回全部助教」一步复位。</p>
+        <p class="hint">选择助教可联动查看概览、预警、趋势与学科，对比区保留全体助教。点击「返回全部助教」可清除筛选。</p>
       </div>
-      <div class="card">
-        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V4H6.5A2.5 2.5 0 004 6.5v13z"/></svg>学科维度</h2>
+      <div class="card" id="dash-section-cats" tabindex="-1">
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V4H6.5A2.5 2.5 0 004 6.5v13z"/></svg>学科维度对比</h2>
         <div id="dash-cats"></div>
         <div class="chart-wrap" id="dash-subs"></div>
       </div>
@@ -164,6 +180,10 @@
 
     <!-- 学生统计 -->
     <section id="pane-stats" class="tab-pane">
+      <div id="today-return" class="today-return" hidden>
+        <button type="button" class="btn ghost sm" onclick="returnToTodayRecord()">返回今日概览</button>
+        <span id="today-origin"></span>
+      </div>
       <button type="button" class="btn ghost sm dash-return-btn" id="dash-return-btn" style="display:none" onclick="dashReturnDashboard()">← 返回数据看板</button>
       <button type="button" class="btn ghost sm dash-return-btn" id="push-return-stats" style="display:none" onclick="pushDeliveryReturn()">← 返回通知投递结果</button>
       <div class="student-filters" id="stu-filter-card">
@@ -214,8 +234,14 @@
 
     <!-- 教务管理页（四卡结构，顺序见下） -->
     <section id="pane-data" class="tab-pane management-pane">
+      <nav id="data-links" class="section-links" aria-label="教务管理模块">
+        <button type="button" aria-controls="push-config-card" onclick="jumpSection(this)" id="data-push-link">通知</button>
+        <button type="button" aria-controls="homework-cycle-card" onclick="jumpSection(this)">作业周期</button>
+        <button type="button" aria-controls="subj-mgmt-card" onclick="jumpSection(this)">科目</button>
+        <button type="button" aria-controls="export-card" onclick="jumpSection(this)">数据导出</button>
+      </nav>
       <!-- 通知设置（仅教务可见可改；默认全关；mock 演示环境隐藏） -->
-      <div class="card" id="push-config-card" style="display:none">
+      <div class="card" id="push-config-card" tabindex="-1" style="display:none">
         <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>通知设置</h2>
         <p class="hint" style="margin-top:0">开启后，对应内容保存成功时自动推送给已绑定家长的微信；未绑定家长的学生不推送。每 10 分钟最多推送设定次数（<b>全站同类通知共享额度</b>，按类型分别计数，超额自动推送将丢弃）。开关与频率即时生效；业务保存结果与微信发送结果分别反馈。</p>
         <div class="push-cfg-row"><span>作业成绩通知<small>（打卡录入/批改保存时）</small></span>
@@ -250,7 +276,7 @@
         <div id="push-delivery-pager"></div>
       </div>
       <!-- 作业设置（仅教务可见可改；全系统共享） -->
-      <div class="card" id="homework-cycle-card" style="display:none">
+      <div class="card" id="homework-cycle-card" tabindex="-1" style="display:none">
         <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>作业设置</h2>
         <p class="hint" style="margin-top:0">作业周期用于逾期判定：科目已开课且有欠账，超过设定天数没有成绩、未交登记或计划调整时进入「逾期」。修改后全系统即时生效。</p>
         <div class="form-grid">
@@ -259,7 +285,7 @@
         <div style="margin-top:12px"><button class="btn mint sm" id="btn-save-homework-cycle" onclick="saveHomeworkCycle()">保存作业周期</button></div>
       </div>
       <!-- 科目设置（仅教务可见）：三级科目树维护，编辑草稿整体保存 -->
-      <div class="card" id="subj-mgmt-card" style="display:none">
+      <div class="card" id="subj-mgmt-card" tabindex="-1" style="display:none">
         <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V4H6.5A2.5 2.5 0 004 6.5v13z"/><path d="M8 8h8M8 12h5"/></svg>科目设置</h2>
         <p class="hint" style="margin-top:0">维护三级科目树（分类 → 系列 → 科目），保存后录入、统计、看板即时使用新树。删除仅移出菜单，历史作业数据保留。</p>
         <div id="subj-tree-editor"></div>
@@ -268,12 +294,12 @@
           <button class="btn ghost sm" id="btn-subj-reset">恢复默认</button>
         </div>
       </div>
-      <div class="card">
+      <div class="card" id="export-card" tabindex="-1">
         <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span id="backup-card-title">备份与恢复</span></h2>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn mint" id="btn-export">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>
-            导出 JSON 备份
+            导出业务数据（JSON）
           </button>
           <button class="btn ghost" id="btn-import">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg>
@@ -281,6 +307,7 @@
           </button>
           <input type="file" id="f-import" accept=".json,application/json" style="display:none">
         </div>
+        <div id="backup-tip" class="backup-tip" style="display:none"></div>
         <p class="hint" id="backup-hint">导入会替换当前全部数据（支持上千条记录），导入前会先让你确认。</p>
         <p class="hint" id="import-api-tip" style="display:none">生产环境数据在服务器，恢复数据请联系管理员。</p>
       </div>
@@ -308,7 +335,7 @@
     <!-- 账号管理（仅教务可见） -->
     <section id="pane-accounts" class="tab-pane management-pane">
       <div class="card">
-        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0116 0v1"/></svg>账号列表</h2>
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0116 0v1"/></svg>账号列表<button type="button" class="btn sm" id="account-create-jump" aria-label="跳到创建账号表单" aria-controls="ac-name" onclick="document.getElementById('ac-name').focus()">创建账号</button></h2>
         <div id="accounts-list"></div>
       </div>
       <div class="card">
@@ -356,7 +383,7 @@
         </div>
       </div>
       <div class="card">
-        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>操作记录<span class="hint" id="audit-count"></span></h2>
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>操作记录<span class="hint" id="audit-scope"></span><span class="hint" id="audit-count"></span></h2>
         <div id="audit-list"></div>
         <div id="audit-more"></div>
       </div>
@@ -570,7 +597,7 @@
       助教 <b>ta1 / ta123456</b>（王助教）、<b>ta2 / ta123456</b>（李助教）<br>
       销售 <b>sales1 / sales123456</b>（张顾问）
     </div>
-    <div class="login-ver" id="login-ver">v1.19.1</div>
+    <div class="login-ver" id="login-ver">v1.20.0</div>
   </div>
 </div>
 

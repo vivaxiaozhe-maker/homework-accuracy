@@ -222,6 +222,7 @@ const TAB_TITLES = { today:'今日概览', dashboard:'数据看板', stats:'现�
 function switchTab(name, scrollTop){
   if(typeof invalidateSalesRequests==='function') invalidateSalesRequests();  // 切页后旧销售搜索/详情不得回流
   todayRecordReturn = null;
+  document.getElementById('today-return').hidden = true;
   // 评语/建议有未保存修改时提醒（不阻塞切页）
   if(typeof qeDirtyToast==='function') qeDirtyToast();
   // 角色页签守卫：教务=全部 6 个；助教=今日/现有/历史/数据；销售=仅现有/历史
@@ -270,29 +271,14 @@ function toast(msg){
     setTimeout(()=>{ if(t.parentNode && t.parentNode.removeChild) t.parentNode.removeChild(t); }, 260);
   }, 3000);
 }
-/* 统计数字滚动动画（克制奖励感，0.6s ease-out）：先写终值再从 0 滚动，动画结束值与静态渲染完全一致；
-   测试桩环境（元素无 querySelectorAll）/无 requestAnimationFrame/系统减动效时直接保留终值，防断言抖动。
-   仅处理纯数字（可带 % 后缀）；「2/2」「—」等格式直接跳过。 */
-function animateNums(scopeEl){
-  if(!scopeEl || typeof scopeEl.querySelectorAll !== 'function') return;  // DOM 桩元素无此方法 → 保持终值
-  if(typeof requestAnimationFrame !== 'function') return;
-  if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  scopeEl.querySelectorAll('.quick .num').forEach(el=>{
-    const m = el.textContent.match(/^(\d+)(%?)$/);
-    if(!m) return;
-    const target = parseInt(m[1], 10), suffix = m[2];
-    if(!target) return;  // 0 无需滚动
-    const t0 = Date.now();
-    const step = ()=>{
-      const k = Math.min(1, (Date.now() - t0) / 600);
-      const eased = 1 - Math.pow(1 - k, 3);  // ease-out cubic
-      el.textContent = (k === 1 ? target : Math.round(target * eased)) + suffix;
-      if(k < 1) requestAnimationFrame(step);
-    };
-    el.textContent = '0' + suffix;
-    requestAnimationFrame(step);
-  });
+function jumpSection(btn){
+  const section = document.getElementById(btn.getAttribute('aria-controls'));
+  btn.parentElement.querySelectorAll('button').forEach(item=>item.removeAttribute('aria-current'));
+  btn.setAttribute('aria-current','location');
+  section.focus({preventScroll:true});
+  section.scrollIntoView({block:'start'});
 }
+
 /* 确认弹窗：可选输入行（opts.input = 占位提示；opts.expectedInput = 必须完整匹配才允许提交）。归档原因等场景用 */
 let cfExpectedInput = null, cfReturnFocus = null;
 function cfUpdateOk(){
@@ -377,7 +363,7 @@ function renderBanners(){
   if(total > 500 && !hidden){
     bt.style.display = 'flex';
     bt.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>' +
-      '建议导出 JSON 备份 · ' + total + ' 条记录' +
+      '建议导出业务数据 · ' + total + ' 条记录' +
       '<button class="bt-close" onclick="dismissBackupTip()" title="关闭（7 天内不再提醒）" aria-label="关闭备份提醒">' +
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>';
   } else { bt.style.display = 'none'; }
