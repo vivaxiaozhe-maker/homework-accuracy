@@ -221,6 +221,13 @@ function archivedStudents(){ return state.students.filter(s=>s.archived); }
 const TAB_TITLES = { today:'今日概览', dashboard:'数据看板', stats:'现有学生', alumni:'历史学生', accounts:'账号管理', data:'教务管理', audit:'操作记录' };
 function switchTab(name, scrollTop){
   if(typeof invalidateSalesRequests==='function') invalidateSalesRequests();  // 切页后旧销售搜索/详情不得回流
+  if(stuTaBeforeJump!==null){
+    stuTaFilter = stuTaBeforeJump;
+    stuTaBeforeJump = null;
+  }
+  stuSearchCollapsed = {};
+  dashReturnContext = null;
+  document.getElementById('dash-return-btn').style.display = 'none';
   todayRecordReturn = null;
   document.getElementById('today-return').hidden = true;
   // 评语/建议有未保存修改时提醒（不阻塞切页）

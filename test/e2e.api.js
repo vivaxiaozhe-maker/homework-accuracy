@@ -15,6 +15,7 @@ const { app } = require('../server/index');
 function makeEl(id){
   return {
     id: id, value: '', textContent: '', innerHTML: '', disabled: false,
+    get valueAsNumber(){ return this.value === '' ? NaN : Number(this.value); },
     style: {}, dataset: {}, files: [], onclick: null, placeholder: '',
     classList: {
       _s: new Set(),
@@ -97,7 +98,7 @@ function ok(cond, name){
 
   /* ---- 模式探测 ---- */
   ok(wb.USE_API === true, '探测到 /api/health → 进入 API 模式');
-  ok(documentStub.getElementById('side-foot').textContent === '学情跟踪平台 · 内部系统 · v1.20.1', 'API 模式侧栏脚注为「内部系统」文案并带版本号');
+  ok(documentStub.getElementById('side-foot').textContent === '学情跟踪平台 · 内部系统 · v1.20.2', 'API 模式侧栏脚注为「内部系统」文案并带版本号');
   ok(documentStub.getElementById('login-demo').style.display === 'none', 'API 模式隐藏演示账号提示');
   ok(documentStub.getElementById('login-screen').style.display === 'flex', '未登录显示登录页');
 
@@ -225,10 +226,11 @@ function ok(cond, name){
   const sid = wb.state.students[0].id;
   const subj = '学科 / AP / 微积分BC';
   const setVal = (id, v) => { documentStub.getElementById(id).value = v; };
+  const today = vm.runInContext('todayStr()', ctx);
 
   /* ---- 录入作业（本地乐观 + 异步持久化 + id 回填） ---- */
   wb.setQuickEntry({ gid: sid, subject: subj });
-  setVal('qe-date', ''); setVal('qe-total', '20'); setVal('qe-correct', '18'); setVal('qe-wrongs', '7,14');
+  setVal('qe-date', today); setVal('qe-total', '20'); setVal('qe-correct', '18'); setVal('qe-wrongs', '7,14');
   wb.saveQuickEntry();
   await sleep(300);
   let st1 = await apiGetState();
@@ -255,7 +257,7 @@ function ok(cond, name){
 
   /* ---- 登记未交 → 软删除 ---- */
   wb.setQuickEntry({ gid: sid, subject: '竞赛 / AMC10' });
-  setVal('sl-date', '');
+  setVal('sl-date', today);
   const missBefore = wb.pool.missed.length;
   wb.markMissedToday();
   ok(wb.pool.missed.length === missBefore + 1, '登记未交本地生效');
@@ -536,12 +538,37 @@ function ok(cond, name){
   vm.runInContext("toggleAddSubject('e2e-stu-new')", ctx);  // 收起面板
   // 录入作业 → 删除格子可用（id 引用全程有效）
   wb.setQuickEntry({ gid: 'e2e-stu-new', subject: '学科 / AP / 微积分BC' });
-  setVal('qe-date', ''); setVal('qe-total', '10'); setVal('qe-correct', '9'); setVal('qe-wrongs', '3');
+  setVal('qe-date', today); setVal('qe-total', '10'); setVal('qe-correct', '9'); setVal('qe-wrongs', '3');
   wb.saveQuickEntry();
   await sleep(300);
   const newRec = wb.pool.records.find(r => r.studentId === 'e2e-stu-new');
   ok(newRec && (await apiGetState()).records.some(r => r.id === newRec.id), '录入作业已持久化（服务端与本地 id 一致）');
-  wb.setSlotEdit({ gid: 'e2e-stu-new', subject: '学科 / AP / 微积分BC', refType: 'rec', refId: newRec.id, idx: 1 });
+  const edit = { gid: 'e2e-stu-new', subject: newRec.subject, refType: 'rec', refId: newRec.id, idx: 1 };
+  const slotReq = wb.HttpApi._req, original = JSON.stringify(newRec);
+  let pendingWrite;
+  wb.HttpApi._req = function(method, url, body){
+    const result = slotReq.call(this, method, url, body);
+    if(method !== 'GET' && url.startsWith('/api/records')) pendingWrite = result;
+    return result;
+  };
+  for(const [field, bad] of [['sl-date', ''], ['sl-total', '12.5'], ['sl-correct', ''], ['sl-correct', '13'], ['sl-correct', '11.5']]){
+    wb.setSlotEdit(edit);
+    setVal('sl-date', today); setVal('sl-total', '12'); setVal('sl-correct', '11'); setVal('sl-wrongs', '3');
+    setVal(field, bad);
+    pendingWrite = null;
+    await vm.runInContext('saveSlot()', ctx);
+    ok(!pendingWrite && JSON.stringify(newRec) === original && vm.runInContext('slotEdit', ctx) === edit
+      && documentStub.getElementById(field).value === bad, '编辑作业：' + field + ' 无效时不发请求、不改记录且保留输入');
+    await pendingWrite;
+  }
+  setVal('sl-correct', '11');
+  pendingWrite = null;
+  await vm.runInContext('saveSlot()', ctx);
+  await pendingWrite;
+  wb.HttpApi._req = slotReq;
+  ok(pendingWrite && (await apiGetState()).records.some(r => r.id === newRec.id && r.total === 12 && r.correct === 11),
+    '在原作业格改正输入后可以保存到服务端');
+  wb.setSlotEdit(edit);
   vm.runInContext('deleteSlot()', ctx);
   await vm.runInContext('cfCallback()', ctx);  // 二次确认删除
   await sleep(300);

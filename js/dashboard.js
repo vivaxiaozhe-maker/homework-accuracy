@@ -216,7 +216,7 @@ function renderDashboard(scope){
     '<span class="dash-ta-bar"><span class="dash-ta-fill" style="width:' + (maxTa ? Math.round(x.recCnt/maxTa*100) : 0) + '%"></span></span>' +
     '<span class="dash-ta-num">录入 ' + x.recCnt + ' 次</span>' +
     (x.avg===null
-      ? '<span class="acc-badge" style="background:var(--cream2);color:var(--ink2)">未录入</span>'
+      ? '<span class="acc-badge" style="background:var(--cream2);color:var(--ink2)">' + (x.recCnt ? '无评分' : '未录入') + '</span>'
       : '<span class="acc-badge ' + accClass(x.avg) + '">' + x.avg + '%</span>') +
     '<span class="dash-ta-num">未交 ' + x.missCnt + (x.overdueCnt ? ' · 逾期科目 <b style="color:var(--red)">' + x.overdueCnt + '</b>' : '') + '</span>' +
     '</button>').join('') : '<p class="hint">暂无助教账号。</p>';
@@ -430,10 +430,11 @@ function dashResetOwner(){ dashOwner='all'; renderDashboard(); }
 function dashGotoStudent(studentId, subject){
   const st = pool.students.find(s=>s.id===studentId);
   const name = st ? st.name : studentId;
-  dashReturnContext = { scrollY:typeof window.scrollY==='number' ? window.scrollY : 0 };
+  const scrollY = window.scrollY || 0;
   switchTab('stats');
+  dashReturnContext = {scrollY};
   stuQuery = name;
-  stuTaFilter = st ? st.ownerId : 'all';
+  useStudentOwnerForJump(st?.ownerId);
   const inp = document.getElementById('stu-search');
   if(inp) inp.value = name;
   const rep = st ? pool.students.find(s=>!s.archived && (s.ownerId||'')===(st.ownerId||'') && s.name.trim()===st.name.trim()) || st : null;
@@ -447,12 +448,9 @@ function dashGotoStudent(studentId, subject){
   revealStudentWorkspace();
 }
 function dashReturnDashboard(){
+  const top = dashReturnContext?.scrollY || 0;
   switchTab('dashboard');
-  const btn = document.getElementById('dash-return-btn');
-  if(btn) btn.style.display = 'none';
   renderDashboard();
-  const top = dashReturnContext ? dashReturnContext.scrollY : 0;
-  dashReturnContext = null;
   const restore = ()=>window.scrollTo({top:top,behavior:'auto'});
   if(typeof requestAnimationFrame==='function') requestAnimationFrame(restore); else restore();
 }
@@ -634,7 +632,7 @@ window.__wb = {
   switchTab,
   get stuTaFilter(){ return stuTaFilter; },
   get stuQuery(){ return stuQuery; },
-  setStuQuery(v){ stuQuery = v; renderStats(); },
+  setStuQuery,
   get alumniQuery(){ return alumniQuery; },
   setAlumniQuery(v){ alumniQuery = v; renderAlumni(); },
   get currentUser(){ return currentUser; },

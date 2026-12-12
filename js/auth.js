@@ -271,8 +271,6 @@ function pushDeliveryGoto(studentId, subject){
   // 通知页与看板分别记录返回上下文；绝不跳回数据看板或自动恢复历史学生
   pushDeliveryReturnContext = { status:pushDeliveryStatus, page:pushDeliveryPage, pageSize:pushDeliveryPageSize,
     scrollY:typeof window.scrollY==='number' ? window.scrollY : 0 };
-  dashReturnContext = null;
-  const dashBtn = document.getElementById('dash-return-btn'); if(dashBtn) dashBtn.style.display = 'none';
   const returnBtn = document.getElementById(st.archived ? 'push-return-alumni' : 'push-return-stats');
   if(returnBtn) returnBtn.style.display = '';
   slotEdit = null; mockEdit = null; addSubjGid = null;
@@ -289,7 +287,7 @@ function pushDeliveryGoto(studentId, subject){
   stuSelectedId = st.id;
   quickEntry = validSubject && subject ? {gid:st.id, subject:subject} : null;
   switchTab('stats');
-  stuQuery = st.name; stuTaFilter = st.ownerId;
+  stuQuery = st.name; useStudentOwnerForJump(st.ownerId);
   const inp = document.getElementById('stu-search'); if(inp) inp.value = st.name;
   renderStats();
   revealStudentWorkspace();

@@ -144,31 +144,30 @@ function todayCatGo(key){
   renderToday();
   document.getElementById('today-cat-' + key)?.focus({preventScroll:true});
 }
-function todayRecordButton(kind, ref, studentId, subject){
+function todayRecordButton(kind, ref, studentId, subject, itemId){
   const id = 'today-record-' + kind + '-' + encodeURIComponent(ref);
   return '<button type="button" class="btn ghost sm today-record-btn" id="' + esc(id) +
     '" aria-label="查看记录，' + esc(stuName(studentId)) + '" onclick="openTodayRecord(\'' +
-    esc(jsStr(studentId)) + '\',\'' + esc(jsStr(subject || '')) + '\',this.id' + (kind==='miss' ? ',\'' + esc(jsStr(ref)) + '\'' : '') + ')">查看记录' +
+    esc(jsStr(studentId)) + '\',\'' + esc(jsStr(subject || '')) + '\',this.id' + (itemId ? ',\'' + esc(jsStr(itemId)) + '\'' : '') + ')">查看记录' +
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>';
 }
-function openTodayRecord(studentId, subject, buttonId, missId){
+function openTodayRecord(studentId, subject, buttonId, itemId){
   if(!isAdminView()) return;
   const students = activeStudents();
   const student = students.find(s=>s.id===studentId);
   if(!student){ toast('该学生已不在现有学生名单中'); return; }
   const key = todayExpandKey;
-  const origin = {buttonId, scrollY:window.scrollY, missId};
+  // 低分待办按学生和科目分组，跳转时用具体记录定位同日多次作业。
+  const origin = {buttonId, scrollY:window.scrollY, itemId, itemType:key==='miss' ? 'miss' : 'rec'};
   const label = {miss:'未交',overdue:'逾期',lowAcc:'正确率偏低'}[key];
   switchTab('stats', 0);
   todayRecordReturn = origin;
   // 此档案来自今日待办，使用对应的返回入口。
-  dashReturnContext = null;
   pushDeliveryReturnContext = null;
-  document.getElementById('dash-return-btn').style.display = 'none';
   document.getElementById('push-return-stats').style.display = 'none';
   document.getElementById('today-return').hidden = false;
   document.getElementById('today-origin').textContent = label + ' · 第 ' + (todayPage[key] || 1) + ' 页';
-  stuTaFilter = student.ownerId || 'all';
+  useStudentOwnerForJump(student.ownerId);
   selectStudentWorkspace(student.id, subject);
   // 只滚动左侧名单，保留右侧作业格的焦点与页面位置。
   const roster = document.getElementById('stu-rows');
@@ -251,7 +250,7 @@ function renderToday(){
   const renderMissRow = m => {
     const mDays = Math.max(0, Math.round((new Date(t) - new Date(m.date)) / 86400000));
     // 教务查看记录，助教可补录或删除。
-    const openActions = admin ? todayRecordButton('miss', m.id, m.studentId, m.subject) :
+    const openActions = admin ? todayRecordButton('miss', m.id, m.studentId, m.subject, m.id) :
       '<button class="btn mint sm" onclick="resolveMissed(\'' + esc(jsStr(m.id)) + '\')" title="跳转到该生该科目的打卡面板补录这次作业；填写并保存后，该条未交才算补交完成">去补录</button>' +
       '<button class="btn ghost sm" onclick="removeMissed(\'' + esc(jsStr(m.id)) + '\')" title="删除该未交记录">删除</button>';
     return renderEntry({
@@ -269,7 +268,7 @@ function renderToday(){
       name:stuName(r.studentId), subject:r.subject, ownerId:r.ownerId, sample:r.sample,
       detail:r.date + ' 作业，错题 ' + (r.total-r.correct) + ' 道，建议安排订正',
       status:'正确率偏低 ' + acc(r) + '%',
-      actions:(admin ? todayRecordButton('lowAcc', x.refKey, r.studentId, r.subject) :
+      actions:(admin ? todayRecordButton('lowAcc', x.refKey, r.studentId, r.subject, r.id) :
         '<button class="btn mint sm" onclick="gotoPlanEntry(\'' + esc(jsStr(r.studentId)) + '\',\'' + esc(jsStr(r.subject || '')) + '\')">录入订正</button>') +
         remindButton('lowAcc', x.refKey) +
         '<button class="btn ghost sm" onclick="alertDone(\'lowAcc\',\'' + esc(jsStr(x.refKey)) + '\')">完成</button>'
@@ -530,10 +529,25 @@ async function refreshSubjectTree(){
 /* ================= 学生统计 ================= */
 let stuQuery = '';
 let stuTaFilter = 'all';
+let stuTaBeforeJump = null;
 let stuTaExpanded = {};
+let stuSearchCollapsed = {};
 let stuSelectedId = null;
-function setStuTaFilter(v){ stuTaFilter = v; renderStats(); }
-function toggleTaGroup(oid){ stuTaExpanded[oid] = !stuTaExpanded[oid]; renderStats(); }
+// 档案跳转只借用助教筛选，主动选择或清除条件时以用户的新选择为准。
+function useStudentOwnerForJump(ownerId){
+  stuTaBeforeJump = stuTaFilter;
+  stuTaFilter = ownerId || 'all';
+}
+function setStuTaFilter(v){
+  stuTaBeforeJump = null;
+  stuTaFilter = v;
+  renderStats();
+}
+function toggleTaGroup(oid){
+  const flags = stuQuery ? stuSearchCollapsed : stuTaExpanded;
+  flags[oid] = !flags[oid];
+  renderStats();
+}
 function selectStudentWorkspace(gid, subject){
   if(quickEntry) qeDirtyToast();
   stuSelectedId = gid;
@@ -610,9 +624,14 @@ function toggleBarChart(){
   const collapsed = document.getElementById('stats-chart-card').classList.toggle('collapsed');
   document.querySelector('#stats-chart-toggle')?.setAttribute('aria-expanded', String(!collapsed));
 }
-document.getElementById('stu-search').addEventListener('input', function(){
-  stuQuery = this.value.trim();
+function setStuQuery(value){
+  const query = value.trim();
+  if(query!==stuQuery) stuSearchCollapsed = {};
+  stuQuery = query;
   renderStats();
+}
+document.getElementById('stu-search').addEventListener('input', function(){
+  setStuQuery(this.value);
 });
 /* 筛选区 meta（v1.8.4 UI-03）：命中数量 + 已选条件提示 + 一键清除复位 */
 function stuFilterMetaHtml(count){
@@ -626,9 +645,9 @@ function stuFilterMetaHtml(count){
     ' <button type="button" class="btn ghost sm" onclick="clearStuFilters()">清除条件</button>';
 }
 function clearStuFilters(){
-  stuQuery = ''; stuLetters = []; stuTaFilter = 'all';
+  stuQuery = ''; stuLetters = [];
   const ss = document.getElementById('stu-search'); if(ss) ss.value = '';
-  renderStats();
+  setStuTaFilter('all');
   ss?.focus({preventScroll:true});
 }
 function studentGroupKey(student){
@@ -920,7 +939,7 @@ function renderStats(){
   if(isAdminView() && stuTaFilter==='all'){
     const tas = getUsersCache().filter(u=>u.role==='ta');
     const renderGroup = (key,label,gs)=>{
-      const open = !!stuQuery || !!stuTaExpanded[key];
+      const open = stuQuery ? !stuSearchCollapsed[key] : !!stuTaExpanded[key];
       return '<button type="button" class="ta-group-head" aria-expanded="' + open + '" data-workspace-focus="group:' + esc(key) + '" onclick="toggleTaGroup(\'' + esc(jsStr(key)) + '\')" title="点击展开/收起">' +
         '<span class="chev" aria-hidden="true">' + (open?'▾':'▸') + '</span>' + label + '<span class="cnt">' + gs.length + ' 个学生</span></button>' +
         (open ? gs.map(renderStuRow).join('') : '');
@@ -1368,11 +1387,17 @@ function qePanelHtml(){
     '</div></details>' +
     '</div>';
 }
+function readQuestionCounts(prefix){
+  const total = document.getElementById(prefix+'-total').valueAsNumber;
+  const correct = document.getElementById(prefix+'-correct').valueAsNumber;
+  if(!Number.isInteger(total) || total<=0) return {error:'总题数必须是正整数', field:prefix+'-total'};
+  if(!Number.isInteger(correct) || correct<0 || correct>total) return {error:'正确题目数必须是 0 到总题数之间的整数', field:prefix+'-correct'};
+  return {total, correct};
+}
 function qeCalc(){
-  const total = parseInt(document.getElementById('qe-total').value, 10);
-  const correct = parseInt(document.getElementById('qe-correct').value, 10);
+  const {total, correct, error} = readQuestionCounts('qe');
   const box = document.getElementById('qe-calc');
-  if(!isNaN(total) && !isNaN(correct) && total>0 && correct>=0 && correct<=total){
+  if(!error){
     const a = Math.round(correct/total*100);
     box.innerHTML = '错误数 <b>' + (total-correct) + '</b>　正确率 <b style="color:' +
       (a>=85?'var(--mint-d)':(a>=60?'#B9802A':'var(--red)')) + '">' + a + '%</b>';
@@ -1381,11 +1406,10 @@ function qeCalc(){
   }
 }
 function saveQuickEntry(){
-  const date = document.getElementById('qe-date').value || todayStr();
-  const total = parseInt(document.getElementById('qe-total').value, 10);
-  const correct = parseInt(document.getElementById('qe-correct').value, 10);
-  if(isNaN(total) || total<=0){ toast('请填写有效的总题数'); return; }
-  if(isNaN(correct) || correct<0 || correct>total){ toast('正确题目数需在 0 到总题数之间'); return; }
+  const date = document.getElementById('qe-date').value;
+  if(!date) return toast('请选择日期');
+  const {total, correct, error} = readQuestionCounts('qe');
+  if(error) return toast(error);
   const wrongs = document.getElementById('qe-wrongs').value.split(/[,，、\s]+/).map(s=>s.trim()).filter(Boolean);
   const st = pool.students.find(x=>x.id===quickEntry.gid);
   if(!st || !canWriteOwner(st.ownerId)){ toast('没有权限操作该数据'); return; }
@@ -1538,7 +1562,8 @@ function markMissedToday(){
   if(!st || !canWriteOwner(st.ownerId)){ toast('没有权限操作该数据'); return; }
   // 优先取当前录入表单中的日期（补登未交场景），无表单则默认今天
   const dateInput = document.getElementById('sl-date');
-  const date = (dateInput && dateInput.value) ? dateInput.value : todayStr();
+  const date = dateInput ? dateInput.value : todayStr();
+  if(!date) return slError('请选择日期', 'sl-date');
   const hasRec = state.records.some(r=>r.studentId===gid && r.subject===subject && r.date===date);
   if(hasRec){ toast('该日期已录入该科目的作业记录，无需登记未交'); return; }
   const dup = state.missed.some(m=>m.studentId===gid && m.date===date && (m.subject||'')===subject && !m.resolved);
@@ -1599,8 +1624,8 @@ function checkinGridHtml(){
     return '<p class="student-checkin-empty">' + (st?.archived || isAdminView() ? '暂无作业计划与记录。' : '暂无作业计划与记录，请先设定应完成次数。') + '</p>';
   }
   if(st?.archived) return historyCheckinTable(items, total, selected);
-  const target = todayRecordReturn?.missId
-    ? items.findIndex(it=>it.type==='miss' && it.id===todayRecordReturn.missId) : -1;
+  const target = todayRecordReturn?.itemId
+    ? items.findIndex(it=>it.type===todayRecordReturn.itemType && it.id===todayRecordReturn.itemId) : -1;
   const button = (idx, status, title, content)=>{
     const active = idx===selected;
     return '<button type="button" class="ci-slot ' + status + (active ? ' active' : '') + '" aria-expanded="' + active + '"' +
@@ -1632,7 +1657,10 @@ function checkinGridHtml(){
       '<span class="ci-acc ' + accClass(ra) + '">' + ra + '%</span><span class="ci-date">' + r.date + '</span>' +
       '<span class="ci-wrongs">' + esc(wrongs) + '</span>');
   }).join('');
-  return tiles + (target<0 ? '' : '<p class="ci-location">已定位到 ' + esc(items[target].date) + ' 的未交记录　·　第 ' + (target+1) + ' 次</p>');
+  if(target<0) return tiles;
+  const match = items[target];
+  const label = match.type==='miss' ? '未交记录' : '低分记录';
+  return tiles + '<p class="ci-location">已定位到 ' + esc(match.date) + ' 的' + label + '　·　第 ' + (target+1) + ' 次</p>';
 }
 function historyCheckinTable(items, total, selected){
   const rows = Array.from({length:total}, (_,i)=>{
@@ -1829,7 +1857,7 @@ function slotEditHtml(){
     '<button class="btn ghost sm" data-workspace-focus="slot-no-homework" onclick="toggleSlotNoHw()">' + (slNoHw ? '取消无作业' : '本次无作业') + '</button>' +
     '<button class="btn ghost sm se-mark-missed" onclick="markMissedToday()" ' + (slNoHw
       ? 'disabled title="无作业态下不可登记未交；如需登记请先「取消无作业」"'
-      : 'title="按表单日期登记未交，日期留空时使用今天"') + '>今日未交</button>' +
+      : 'title="按表单日期登记未交"') + '>今日未交</button>' +
     (r ? '<button class="btn danger sm" onclick="deleteSlot()">删除该次记录</button>' : '') +
     '</div><div class="se-primary"><button class="btn ghost sm" onclick="openSlot(' + slotEdit.idx + ')">取消</button>' +
     '<button class="btn mint sm se-save" onclick="saveSlot()">' + (r ? '保存修改' : '完成打卡') + '</button>' +
@@ -1837,10 +1865,9 @@ function slotEditHtml(){
 }
 /* 当次编辑实时计算 */
 function slCalc(){
-  const total = parseInt(document.getElementById('sl-total').value, 10);
-  const correct = parseInt(document.getElementById('sl-correct').value, 10);
+  const {total, correct, error} = readQuestionCounts('sl');
   const box = document.getElementById('sl-calc');
-  if(!isNaN(total) && !isNaN(correct) && total>0 && correct>=0 && correct<=total){
+  if(!error){
     const a = Math.round(correct/total*100);
     box.innerHTML = '正确率 <b class="' + accClass(a) + '">' + a + '%</b> · 错误数 <b>' + (total-correct) + '</b>';
   } else {
@@ -1849,7 +1876,7 @@ function slCalc(){
   // 非满分时错题号必填：红框 + 必填提示，填写后自动恢复
   const w = document.getElementById('sl-wrongs');
   if(w){
-    const need = !isNaN(total) && !isNaN(correct) && total>0 && correct>=0 && correct<total;
+    const need = !error && correct<total;
     const filled = w.value.trim().length > 0;
     w.setAttribute?.('aria-invalid', String(need && !filled));
     if(need && !filled){
@@ -1883,7 +1910,6 @@ async function saveSlot(){
   const st0 = pool.students.find(x=>x.id===slotEdit.gid);
   if(!st0 || !canWriteOwner(st0.ownerId)){ toast('没有权限操作该数据'); return; }
   const cleanup = slotDraftCleanup(slotEdit);
-  const date = document.getElementById('sl-date').value || todayStr();
   // 按稳定身份复核编辑对象（v1.8.0 BUG-02）：rec/miss 按 refId 取对象并确认仍存在与归属；new = 空位补录
   let r = null, miss = null;
   if(slotEdit.refType==='rec'){
@@ -1893,6 +1919,8 @@ async function saveSlot(){
     miss = state.missed.find(x=>x.id===slotEdit.refId && !x.resolved) || null;
     if(!miss){ toast('该未交记录已处理，无法保存'); slotEdit = null; renderAll(); return; }
   }
+  const date = document.getElementById('sl-date').value;
+  if(!date) return slError('请选择日期', 'sl-date');
   const clearDraft = ()=>{ slotSaving = false; cleanup(); };
   /* ---- 无作业保存：只校验日期；total/correct/wrongs 清零；正常 → 无作业转换在 toggleSlotNoHw 已确认 ---- */
   if(slNoHw){
@@ -1932,10 +1960,8 @@ async function saveSlot(){
     toast('已打卡：本次无作业');
     return;
   }
-  const total = parseInt(document.getElementById('sl-total').value, 10);
-  const correct = parseInt(document.getElementById('sl-correct').value, 10);
-  if(isNaN(total) || total<=0){ slError('请填写有效的总题数', 'sl-total'); return; }
-  if(isNaN(correct) || correct<0 || correct>total){ slError('正确题目数需在 0 到总题数之间', 'sl-correct'); return; }
+  const {total, correct, error, field} = readQuestionCounts('sl');
+  if(error) return slError(error, field);
   const wrongs = document.getElementById('sl-wrongs').value.split(/[,，、\s]+/).map(s=>s.trim()).filter(Boolean);
   if(correct < total && wrongs.length === 0){ slError('正确题目数小于总题数，请填写错题号', 'sl-wrongs'); return; }
   slotSaving = true;

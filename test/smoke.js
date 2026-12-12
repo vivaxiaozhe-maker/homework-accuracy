@@ -10,6 +10,7 @@ const nodeCrypto = require('crypto');
 function makeEl(id){
   return {
     id: id, value: '', textContent: '', innerHTML: '', disabled: false,
+    get valueAsNumber(){ return this.value === '' ? NaN : Number(this.value); },
     style: {}, dataset: {}, files: [], onclick: null,
     classList: {
       _s: new Set(),
@@ -183,7 +184,7 @@ function ok(cond, name){
     && accGrp.indexOf('助教<span class="cnt">') < accGrp.indexOf('销售<span class="cnt">'), '组序：教务管理员 → 助教 → 销售');
   ok(/教务管理员<span class="cnt">1 个账号/.test(accGrp) && /助教<span class="cnt">3 个账号/.test(accGrp)
     && /销售<span class="cnt">1 个账号/.test(accGrp), '分组数量正确（教务 1 / 助教 3 / 销售 1）');
-  ok(html.indexOf('id="login-ver">v1.20.1') !== -1, '登录页版本号升至 v1.20.1');
+  ok(html.indexOf('id="login-ver">v1.20.2') !== -1, '登录页版本号升至 v1.20.2');
 
   /* ---- 账号删除（v1.9.2 NEW-01，mock 与 API 同规则）：tombstone + 阻断式 + 用户名锁定 ---- */
   {
@@ -543,7 +544,12 @@ function ok(cond, name){
   ok(noHwForm.indexOf('本次无作业，仅需选择日期') !== -1 && (noHwForm.match(/disabled/g) || []).length >= 3
     && noHwForm.indexOf('取消无作业') !== -1, '无作业态：题数/正确数/错题三框置灰 + 计算区文案 + 可切回按钮');
   ok(vm.runInContext('slNoHw', ctx) === true, 'slNoHw 状态开启');
-  // 2) 保存无作业记录
+  // 2) 无作业也需要明确日期，DOM 桩需手动填入实际表单预填值
+  documentStub.getElementById('sl-date').value = '';
+  await wb.saveSlot();
+  ok(!wb.pool.records.some(r=>r.studentId==='nohw-s1' && r.noHomework)
+    && documentStub.getElementById('sl-err').textContent.includes('日期'), '无作业清空日期不能默认保存为今天');
+  documentStub.getElementById('sl-date').value = vm.runInContext('todayStr()', ctx);
   vm.runInContext('saveSlot()', ctx);
   const noHwRec = wb.pool.records.find(r=>r.studentId==='nohw-s1' && r.noHomework);
   ok(noHwRec && noHwRec.total === 0 && noHwRec.correct === 0 && noHwRec.wrongs.length === 0, '无作业保存：落库 0/0/[] + noHomework 标志');
@@ -1249,16 +1255,23 @@ function ok(cond, name){
   /* ---- 新录入自动打 ownerId ---- */
   const ta1Stu = wb.state.students[0];
   const setVal = (id, v) => { documentStub.getElementById(id).value = v; };
-  setVal('qe-date', ''); setVal('qe-total', '10');
+  setVal('qe-date', vm.runInContext('todayStr()', ctx)); setVal('qe-total', '10');
   setVal('qe-correct', '9'); setVal('qe-wrongs', '3');
   wb.setQuickEntry({gid: ta1Stu.id, subject: '学科 / AP / 微积分BC'});
   const recBefore = wb.pool.records.length;
+  setVal('qe-total','10.5'); wb.saveQuickEntry();
+  ok(wb.pool.records.length===recBefore && alerts[alerts.length-1].includes('整数'), '快捷录入也不截断小数题量');
+  setVal('qe-total','10');
   wb.saveQuickEntry();
   const newRec = wb.pool.records[wb.pool.records.length - 1];
   ok(wb.pool.records.length === recBefore + 1 && newRec.ownerId === ta1.id, '新录入作业记录自动打当前用户 ownerId');
   setVal('sl-date', '');
   wb.setQuickEntry({gid: ta1Stu.id, subject: '竞赛 / AMC10'});
   const missBefore = wb.pool.missed.length;
+  wb.markMissedToday();
+  ok(wb.pool.missed.length===missBefore && documentStub.getElementById('sl-err').textContent.includes('日期'),
+    '未交登记不会替换已清空的表单日期');
+  setVal('sl-date', vm.runInContext('todayStr()', ctx));
   wb.markMissedToday();
   const newMiss = wb.pool.missed[wb.pool.missed.length - 1];
   ok(wb.pool.missed.length === missBefore + 1 && newMiss.ownerId === ta1.id, '新登记未交记录自动打当前用户 ownerId');
@@ -1287,7 +1300,7 @@ function ok(cond, name){
   wb.setQuickEntry({gid: ta2Stu.id, subject: '学科 / AP / 物理1'});
   const recCnt = wb.pool.records.length;
   wb.saveQuickEntry();
-  ok(wb.pool.records.length === recCnt, '助教给他人学生录入记录被拒绝');
+  ok(wb.pool.records.length === recCnt && alerts[alerts.length-1].includes('权限'), '助教给他人学生录入记录被拒绝');
 
   /* ---- 停用拒登、数据保留 ---- */
   wb.doLogout();
@@ -1316,8 +1329,8 @@ function ok(cond, name){
   wb.doLogout();
 
   /* ---- 侧栏脚注按运行模式区分 + 带版本号：mock 保持「演示环境」静态文案（API 模式覆盖见 e2e 断言） ---- */
-  ok(html.indexOf('id="side-foot">演示环境 · 数据暂存本机 · v1.20.1') !== -1
-    && documentStub.getElementById('side-foot').textContent === '', 'mock 模式侧栏脚注为「演示环境 · 数据暂存本机 · v1.20.1」（未被覆盖）');
+  ok(html.indexOf('id="side-foot">演示环境 · 数据暂存本机 · v1.20.2') !== -1
+    && documentStub.getElementById('side-foot').textContent === '', 'mock 模式侧栏脚注为「演示环境 · 数据暂存本机 · v1.20.2」（未被覆盖）');
 
   /* ---- 转移归属：学生 + 记录 + 未交一并跟随 ---- */
   await wb.doLogin('admin', 'admin456', 'admin');
@@ -2131,7 +2144,7 @@ function ok(cond, name){
   wb.setQuickEntry({gid: wb.pool.students[0].id, subject: '学科 / AP / 微积分BC'});
   const salesRecCnt = wb.pool.records.length;
   wb.saveQuickEntry();
-  ok(wb.pool.records.length === salesRecCnt, '销售尝试录入被拒（数据未变）');
+  ok(wb.pool.records.length === salesRecCnt && alerts[alerts.length-1].includes('权限'), '销售尝试录入被拒（数据未变）');
   // 创建销售账号
   wb.doLogout();
   await wb.doLogin('admin', 'admin456', 'admin');
@@ -2149,6 +2162,10 @@ function ok(cond, name){
   wb.resolveMissed('mk-miss-1');
   setVal('sl-date', ''); setVal('sl-total', '10'); setVal('sl-correct', '9'); setVal('sl-wrongs', '3');
   const missCnt0 = wb.pool.missed.length;
+  await wb.saveSlot();
+  ok(!wb.pool.missed.find(x=>x.id==='mk-miss-1').resolved && documentStub.getElementById('sl-err').textContent.includes('日期'),
+    '补交缺少日期时保留原未交记录');
+  setVal('sl-date', offDay(-1));
   wb.saveSlot();
   const m1 = wb.pool.missed.find(x=>x.id==='mk-miss-1');
   ok(m1.resolved===true && m1.resolution==='made-up' && m1.resolvedAt===offDay(0) && wb.pool.missed.length===missCnt0,
@@ -2819,7 +2836,7 @@ function ok(cond, name){
     'R06：纯空白草稿不与无草稿混淆');
   vm.runInContext("draftSave('r06-stu','r06-sub','comment',null)", ctx);
 
-  // v1.20.1：同一组虚构数据覆盖待办、看板、学生编辑与打卡，不发网络请求。
+  // v1.20.2：同一组虚构数据覆盖待办、看板、学生编辑与打卡，不发网络请求。
   ctx.check = ok;
   wb.setUseApi(true);
   await vm.runInContext(`(async ()=>{
@@ -2870,6 +2887,12 @@ function ok(cond, name){
     calls.length = 0;
     toggleQuickEntry(sa.id,other); openSlot(1);
     check(!calls.length,'展开科目和作业格不重新读取管理页');
+    for(const [n,c] of [['12.5','9'],['12','9.9'],['12','']]){
+      typeScore(n,c,'3,5'); slCalc();
+      check(!el('sl-calc').innerHTML.includes('%'),'题数无效时不预览正确率 '+c+'/'+n);
+    }
+    typeScore('12','0','1'); slCalc();
+    check(el('sl-calc').innerHTML.includes('>0%</b>'),'正确数 0 可正常预览');
     typeScore('12','10','3,5'); openSlot(2);
     check(!slotEditHtml().includes('value="3,5"'),'不同空格不共享成绩');
     openSlot(1); toggleSlotNoHw(); el('cf-ok').onclick();
@@ -2897,13 +2920,16 @@ function ok(cond, name){
     check(!el('today-list').innerHTML.includes('class="today-zero"') && el('today-list').innerHTML.includes('✓ 乙'),
       '选中的零待办助教仍保留在筛选行');
     todayTaSet('miss',a.id);
+    setStuTaFilter('all');
     openTodayRecord(sa.id,other,'today-record-miss-m2','m2');
     const slots=subjectItems(sa.id,other);
     const markerPos=slots.findIndex(x=>x.id==='m2')+1;
     const marked=checkinGridHtml();
     check(markerPos>1 && marked.includes('aria-current="true" data-workspace-focus="slot:'+markerPos+'"') &&
       (marked.match(/本条/g)||[]).length===1 && !slotEdit, '同一天的第二条未交按 ID 唯一定位，教务不自动打开表单');
+    check(marked.includes('已定位到 '+todayStr()+' 的未交记录'),'未交格的定位说明保留未交状态');
     returnToTodayRecord();
+    check(stuTaFilter==='all','从未交回到首页后恢复原来的全部助教');
     check(todayTaFilter.miss===a.id && el('today-record-miss-m2').dataset.focused==='1','从同日第二条返回原记录');
     pool.alertActions[0].snoozeUntil=offsetDay(-1); refreshView(); renderToday();
     check(el('today-scope-title').textContent==='待处理 3 · 未补交共 4','暂缓到期回到队列，搁置不返回');
@@ -2918,6 +2944,51 @@ function ok(cond, name){
       el('dash-trend-scope').textContent==='固定近 30 天 · 甲' && el('dash-current').textContent===offsetDay(-6)+' 至 '+todayStr(),
       '个人 7 日口径与全团队录入人数、固定 30 日趋势独立');
 
+    pool.records = [{...score(0,5),id:'r1'},{...score(0,4),id:'r2'}];
+    pool.missed = []; refreshView(); todayCatGo('lowAcc');
+    const lowButton = 'today-record-lowAcc-' + encodeURIComponent(sa.id+'|'+sub);
+    check(el('today-list').innerHTML.includes(lowButton) && el('today-list').innerHTML.includes("this.id,'r2'"),
+      '同日同科两笔低分沿用预警分组键，查看按钮带上最低分记录 ID');
+    openTodayRecord(sa.id,sub,lowButton,'r2');
+    const lowGrid = checkinGridHtml();
+    check(stuTaFilter===a.id && !slotEdit && lowGrid.includes('aria-current="true" data-workspace-focus="slot:2"')
+      && (lowGrid.match(/本条/g)||[]).length===1,'只标记触发低分的第二格，不打开编辑');
+    check(lowGrid.includes('已定位到 '+todayStr()+' 的低分记录　·　第 2 次'),'低分格的定位说明与实际记录一致');
+    returnToTodayRecord();
+    check(stuTaFilter===b.id && todayExpandKey==='lowAcc' && el(lowButton).dataset.focused==='1',
+      '从低分返回原按钮并恢复手选助教');
+    dashGotoStudent(sa.id, sub); dashReturnDashboard(); switchTab('stats');
+    check(stuTaFilter===b.id && !stuQuery,'从看板返回再独立进入学生页保留原助教');
+    setStuTaFilter('all'); dashGotoStudent(sa.id, sub); switchTab('today'); switchTab('stats');
+    check(stuTaFilter==='all' && el('dash-return-btn').style.display==='none','侧栏离开也清理临时助教和看板返回入口');
+    dashGotoStudent(sa.id, sub); setStuTaFilter(b.id); dashReturnDashboard();
+    check(stuTaFilter===b.id,'在临时档案中手动选择助教，返回后保留新选择');
+    dashGotoStudent(sa.id, sub); clearStuFilters(); dashReturnDashboard();
+    check(stuTaFilter==='all','手动清除条件后不恢复旧助教');
+
+    switchTab('stats'); stuTaExpanded={a:true};
+    const groupAOpen = ()=>el('stu-list').innerHTML.includes('aria-expanded="true" data-workspace-focus="group:a"');
+    setStuQuery('同学');
+    check(groupAOpen() && el('stu-list').innerHTML.includes('data-workspace-focus="student:sb"'),'搜索默认展开所有命中的助教分组');
+    toggleTaGroup(a.id);
+    const collapsed = el('stu-list').innerHTML;
+    check(collapsed.includes('aria-expanded="false" data-workspace-focus="group:a"') && collapsed.includes('>▸</span>甲')
+      && !collapsed.includes('data-workspace-focus="student:sa"') && collapsed.includes('data-workspace-focus="student:sb"'),
+      '搜索时收起一个分组，箭头、实际名单和读屏状态同步');
+    toggleTaGroup(a.id);
+    check(groupAOpen() && el('stu-list').innerHTML.includes('data-workspace-focus="student:sa"'),'搜索期间同一助教可重新展开');
+    toggleTaGroup(a.id); setStuQuery(sa.name);
+    check(groupAOpen(),'更换搜索词会重新展开匹配分组');
+    toggleTaGroup(a.id); setStuQuery('');
+    check(groupAOpen() && !el('stu-list').innerHTML.includes('data-workspace-focus="student:sb"'),'清空搜索后恢复搜索前的手动展开状态');
+
+    pool.records = [{...score(0,0),total:0,noHomework:true}];
+    refreshView(); renderDashboard();
+    const team = el('dash-tas').innerHTML.split('</button>');
+    const byTa = id=>team.find(row=>row.includes('data-ta-id="'+id+'"'));
+    check(byTa(a.id).includes('录入 1 次</span>') && byTa(a.id).includes('>无评分</span>')
+      && byTa(b.id).includes('录入 0 次</span>') && byTa(b.id).includes('>未录入</span>'),
+      '看板区分只有无作业的助教与从未录入的助教');
   })()`,ctx);
 
   console.log('\n断言：' + (pass + fail) + ' 项，PASS ' + pass + '，FAIL ' + fail);
