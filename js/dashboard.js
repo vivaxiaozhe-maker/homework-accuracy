@@ -30,8 +30,8 @@ function computeDash(){
   const missed = dashOwner==='all' ? pool.missed : (index.missedByOwner.get(dashOwner) || []);
   const students = dashOwner==='all' ? pool.students : (index.studentsByOwner.get(dashOwner) || []);
   const avgAcc = dashAvg(recs);
-  const isActiveMissed = m => { const st = index.studentsById.get(m.studentId); return !(st && st.archived); };
-  const openMiss = missed.filter(m=>!m.resolved && isActiveMissed(m));
+  const isOpenMiss = m=>!m.resolved && !index.studentsById.get(m.studentId)?.archived;
+  const openMiss = missed.filter(isOpenMiss);
   // 逾期只计算一次；助教横向对比复用同一结果，避免逐助教重复扫描
   const allOverdueSubs = [];
   pool.students.filter(s=>!s.archived && s.subjPlans).forEach(st=>{
@@ -87,7 +87,7 @@ function computeDash(){
       stuCover:stuActive.length ? Math.round(stuWithEntry.length/stuActive.length*100) : null,
       entryCover:planTotal>0 ? Math.round(entryCnt/planTotal*100) : null,
       perStu:stuWithEntry.length ? (entryCnt/stuWithEntry.length).toFixed(1) : null,
-      recCnt:rs.length, avg:dashAvg(rs), missCnt:ms.filter(m=>!m.resolved).length,
+      recCnt:rs.length, avg:dashAvg(rs), missCnt:ms.filter(isOpenMiss).length,
       overdueCnt:overdueCountByOwner.get(u.id) || 0, lastDate:lastDate, lastActionAt:lastActionAt,
       silent:!activityDate || activityDate <= offsetDay(-7) };
   }).sort((a,b)=>b.recCnt-a.recCnt);
@@ -137,20 +137,19 @@ function computeDash(){
     return false;
   }).sort((a,b)=>(b.days-a.days) || String(a.studentId).localeCompare(String(b.studentId)));
 
-  const ownersWithRecs = new Set(recs.map(r=>r.ownerId));
   return { recCnt:recs.length, avgAcc:avgAcc,
     todayRecs:recsOwner.filter(r=>r.date===t).length,
     activeStu:countStudentGroups(students.filter(s=>!s.archived)),
     archivedStu:students.filter(s=>s.archived).length,
     missCnt:openMiss.length, overdueCnt:overdueSubs.length,
-    taWithRecs:tas.filter(u=>ownersWithRecs.has(u.id)).length, taTotal:tas.length,
+    taWithRecs:taRows.filter(row=>row.recCnt>0).length, taTotal:taRows.length,
     trend:trend, taRows:taRows, cats:cats, subs:subs,
     lowStus:lowStus, overdueList:overdueSubs, sleepers:sleepers, firstTimers:firstTimers };
 }
 
 let dashAlertPage = {}, dashAlertPageSize = {}, dashTrendTable = false;
 let dashSubjectQuery = '', dashSubjectSort = 'cnt', dashSubjectPage = 1, dashSubjectPageSize = 20;
-let dashReturnContext = null, dashLastData = null, dashOverviewKey = '';
+let dashReturnContext = null, dashLastData = null;
 function renderDashboard(scope){
   const boxes = ['dash-overview','dash-trend','dash-tas','dash-cats','dash-subs','dash-alert-low','dash-alert-miss','dash-alert-sleep'];
   // 助教守卫：入口不渲染，直接切到 pane-dashboard 也不产出内容
@@ -162,6 +161,7 @@ function renderDashboard(scope){
   dashLastData = d;
   const showAll = !scope || scope === 'all';
   const show = key => showAll || (Array.isArray(scope) && scope.includes(key));
+  const ownerLabel = dashOwner==='all' ? '全部助教' : ownerName(dashOwner);
   if(show('filters')){
     // 筛选条：助教下拉 + 时间范围按钮态
     const sel = document.getElementById('dash-owner');
@@ -175,46 +175,28 @@ function renderDashboard(scope){
       b.setAttribute('aria-pressed', String(active));
     });
     const current = document.getElementById('dash-current');
-    if(current) current.textContent = '当前：' + (dashOwner==='all' ? '全部助教' : ownerName(dashOwner)) + ' · ' + (dashRange===0 ? '截至今天的全部历史' : '近 ' + dashRange + ' 天');
+    const start = dashRangeStart();
+    if(current) current.textContent = (start || '全部历史') + ' 至 ' + todayStr();
     const reset = document.getElementById('dash-owner-reset');
     if(reset) reset.style.display = dashOwner==='all' ? 'none' : '';
   }
 
-  // 1. 全局概览卡（学生拆两张：在服务 / 已归档）
+  // 按统计范围分组。全团队人数始终与全体助教明细使用同一口径。
   if(show('overview')){
+    const owner = esc(ownerLabel);
+    const metric = (label,value)=>'<div class="quick"><span class="lbl">' + label + '</span><span class="num">' + value + '</span></div>';
     document.getElementById('dash-overview').innerHTML =
-      '<div class="quick"><div class="num">' + d.activeStu + '</div><div class="lbl">在服务学生</div></div>' +
-      '<div class="quick"><div class="num">' + d.archivedStu + '</div><div class="lbl">已归档学生</div></div>' +
-      '<div class="quick"><div class="num">' + d.recCnt + '</div><div class="lbl">范围内录入次数</div></div>' +
-      '<div class="quick"><div class="num">' + (d.avgAcc===null?'—':d.avgAcc+'%') + '</div><div class="lbl">范围内平均正确率</div></div>' +
-      '<div class="quick"><div class="num' + (d.missCnt?' quick-attention':'') + '">' + d.missCnt + '</div><div class="lbl">未补交总数</div></div>' +
-      '<div class="quick"><div class="num' + (d.overdueCnt?' quick-attention':'') + '">' + d.overdueCnt + '</div><div class="lbl">逾期科目总数</div></div>' +
-      '<button type="button" class="quick quick-action" onclick="openTaEntryModal()" title="查看助教录入明细"><span class="num">' + d.taWithRecs + '/' + d.taTotal +
-      ' <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span><span class="lbl">有录入助教/助教总数</span></button>' +
-      '<div class="quick"><div class="num">' + d.todayRecs + '</div><div class="lbl">今日作业记录<span class="quick-note">按作业日期</span></div></div>';
-    const overviewKey = [d.activeStu,d.archivedStu,d.recCnt,d.avgAcc,d.missCnt,d.overdueCnt,d.taWithRecs,d.taTotal,d.todayRecs].join('|');
-    if(overviewKey !== dashOverviewKey) animateNums(document.getElementById('dash-overview'));  // 仅首次或指标变化时滚动
-    dashOverviewKey = overviewKey;
+      '<div class="dash-group pair"><small>按作业日期 · ' + owner + '</small>' +
+      metric('录入次数',d.recCnt) + metric('平均正确率',d.avgAcc===null?'—':d.avgAcc+'%') + '</div>' +
+      '<div class="dash-group"><small>按作业日期 · 全团队</small>' +
+      '<button type="button" class="quick quick-action" onclick="openTaEntryModal()" title="查看全团队助教录入明细">' +
+      '<span class="lbl">有录入助教</span><span class="num">' + d.taWithRecs + ' / ' + d.taTotal + ' <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span></button></div>' +
+      '<div class="dash-group"><small>仅今天 · ' + owner + '</small>' + metric('今日作业记录',d.todayRecs) + '</div>' +
+      '<div class="dash-group snapshot"><small>当前状态 · ' + owner + '</small>' +
+      metric('在服务学生',d.activeStu) + metric('已归档学生',d.archivedStu) +
+      metric('未补交总数',d.missCnt) + metric('逾期科目总数',d.overdueCnt) + '</div>';
   }
-
-  // 固定近 30 天；柱子与数据表同时提供日期、次数和均分，不依赖颜色或 hover
-  const maxCnt = d.trend.reduce((m,x)=>Math.max(m,x.cnt),0);
-  const chartHtml = maxCnt === 0 ? '<p class="hint">近 30 天暂无录入。</p>' : '<div class="dash-trend-bars">' + d.trend.map(x=>{
-    const color = x.avg===null ? '#D5DDE5' : (x.avg>=85?'#4FA88B':(x.avg>=60?'#C7A75E':'#C95353'));
-    const h = Math.max(2,Math.round(x.cnt/maxCnt*80));
-    const isFirst = x.date.slice(8)==='01', isToday = x.date===todayStr();
-    const label = x.date + '，录入 ' + x.cnt + ' 次，平均正确率 ' + (x.avg===null?'无评分':x.avg+'%');
-    // 每列预留同高标签轨道，柱体只在轨道内向上生长，避免有标签的列被抬高
-    return '<div class="dash-bar-col" tabindex="0" role="img" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
-      '<div class="dash-bar-track"><div class="dash-bar" style="height:' + h + 'px;background:' + color + '"></div></div>' +
-      '<div class="dash-bar-lbl">' + ((isFirst||isToday) ? (isToday?'今天':x.date.slice(5)) : '') + '</div></div>';
-  }).join('') + '</div>';
-  const trendTable = dashTrendTable ? '<div class="dash-table-wrap"><table class="dash-table"><thead><tr><th>日期</th><th>录入次数</th><th>平均正确率</th></tr></thead><tbody>' +
-    d.trend.map(x=>'<tr><td>' + x.date + '</td><td>' + x.cnt + '</td><td>' + (x.avg===null?'—':x.avg+'%') + '</td></tr>').join('') +
-    '</tbody></table></div>' : '';
-  if(show('trend')) document.getElementById('dash-trend').innerHTML = chartHtml +
-    '<button type="button" class="btn ghost sm dash-trend-toggle" aria-expanded="' + dashTrendTable + '" onclick="dashToggleTrendTable()">' +
-    (dashTrendTable?'收起':'查看') + '30 天数据表</button>' + trendTable;
+  if(show('trend')) renderDashTrend(d.trend,ownerLabel);
 
   // 3. 助教维度对比（点击行下钻）
   const maxTa = d.taRows.reduce((m,x)=>Math.max(m,x.recCnt),0);
@@ -284,7 +266,7 @@ function renderDashboard(scope){
   const renderAlertList = (items,key,emptyText,renderItem)=>{
     if(!items.length) return '<p class="hint">' + emptyText + '</p>';
     const expanded = !!dashAlertExpand[key];
-    let h = '<div class="dash-alert-total">共 ' + items.length + ' 条</div>';
+    let h = '';
     if(expanded){
       const page = alertPager(key,items);
       h += page.rows.map(renderItem).join('') + page.html;
@@ -294,30 +276,36 @@ function renderDashboard(scope){
     if(items.length>5) h += '<button type="button" class="btn ghost sm dash-alert-toggle" onclick="dashToggleAlert(\'' + key + '\')">' + (expanded?'收起':'展开全部 ' + items.length + ' 条') + '</button>';
     return h;
   };
-  if(show('alerts')) document.getElementById('dash-alert-low').innerHTML = renderAlertList(d.lowStus,'low','范围内没有低分学生。',g=>{
+  if(!show('alerts')) return;
+  document.getElementById('dash-low-count').textContent = d.lowStus.length;
+  document.getElementById('dash-miss-count').textContent = d.overdueList.length;
+  document.getElementById('dash-sleep-count').textContent = d.sleepers.length;
+  document.getElementById('dash-low-scope').textContent = (dashRange ? '近 ' + dashRange + ' 天' : '全部历史') + ' · 均分低于 60%';
+  const alertOwner = id=>dashOwner==='all' ? '<span class="meta">归属 ' + esc(ownerName(id)) + '</span>' : '';
+  document.getElementById('dash-alert-low').innerHTML = renderAlertList(d.lowStus,'low','范围内没有低分学生。',g=>{
     const subject = g.lowSubs.length ? g.lowSubs[0].key : '';
     return '<button class="dash-alert-item" onclick="dashGotoStudent(\'' + esc(jsStr(g.studentId)) + '\',\'' + esc(jsStr(subject)) + '\')">' +
-      '<b>' + esc(g.name) + '</b> <span class="tag red">' + g.avg + '%</span>' +
-      '<div class="meta">归属 ' + esc(ownerName(g.ownerId)) +
-      (g.lowSubs.length ? ' · 低分科目：' + g.lowSubs.map(s=>esc(s.name)+' '+s.avg+'%').join('、') : '') + '</div></button>';
+      '<span><b>' + esc(g.name) + '</b>' + (subject ? ' · ' + esc(g.lowSubs[0].name) : '') + '</span><span class="tag red">' + g.avg + '%</span>' +
+      alertOwner(g.ownerId) + (g.lowSubs.length>1 || (subject && g.lowSubs[0].avg!==g.avg)
+        ? '<span class="meta">低分科目 ' + g.lowSubs.map(s=>esc(s.name)+' '+s.avg+'%').join('、') + '</span>' : '') + '</button>';
   });
-  if(show('alerts')) document.getElementById('dash-alert-miss').innerHTML = renderAlertList(d.overdueList,'miss','没有逾期科目。',x=>
+  document.getElementById('dash-alert-miss').innerHTML = renderAlertList(d.overdueList,'miss','没有逾期科目。',x=>
     '<button class="dash-alert-item" onclick="dashGotoStudent(\'' + esc(jsStr(x.studentId)) + '\',\'' + esc(jsStr(x.subject)) + '\')">' +
-    '<b>' + esc(x.name) + '</b> <span class="tag red">欠 ' + x.owed + ' 次 · ' + x.days + ' 天没动静</span>' +
-    '<div class="meta">归属 ' + esc(ownerName(x.ownerId)) + ' · ' + esc(shortSubject(x.subject)) + '</div></button>');
+    '<span><b>' + esc(x.name) + '</b> · ' + esc(shortSubject(x.subject)) + '</span><span class="tag red">欠 ' + x.owed + ' 次 · ' + x.days + ' 天没动静</span>' +
+    alertOwner(x.ownerId) + '</button>');
   let firstHtml = '';
   if(d.firstTimers.length){
     firstHtml = '<button type="button" class="btn ghost sm dash-first-toggle" onclick="dashToggleAlert(\'first\')">待首录 ' + d.firstTimers.length + ' 人（从未有作业记录）' + (dashAlertExpand.first?' ▾':' ▸') + '</button>';
     if(dashAlertExpand.first){
       const page = alertPager('first',d.firstTimers);
       firstHtml += page.rows.map(x=>'<button class="dash-alert-item dash-first-item" onclick="dashGotoStudent(\'' + esc(jsStr(x.studentId)) + '\')">' +
-        '<b>' + esc(x.name) + '</b><div class="meta">归属 ' + esc(ownerName(x.ownerId)) + '</div></button>').join('') + page.html;
+        '<b>' + esc(x.name) + '</b>' + alertOwner(x.ownerId) + '</button>').join('') + page.html;
     }
   }
-  if(show('alerts')) document.getElementById('dash-alert-sleep').innerHTML = renderAlertList(d.sleepers,'sleep','没有沉睡学生。',x=>
+  document.getElementById('dash-alert-sleep').innerHTML = renderAlertList(d.sleepers,'sleep','没有沉睡学生。',x=>
     '<button class="dash-alert-item" onclick="dashGotoStudent(\'' + esc(jsStr(x.studentId)) + '\')">' +
     '<b>' + esc(x.name) + '</b> <span class="tag amber">' + x.days + ' 天无记录</span>' +
-    '<div class="meta">归属 ' + esc(ownerName(x.ownerId)) + '</div></button>') + firstHtml;
+    alertOwner(x.ownerId) + '</button>') + firstHtml;
 }
 /* 学科结果区独立渲染：输入/翻页时只换结果，不重建搜索框与光标 */
 function renderSubjectResults(d){
@@ -358,7 +346,59 @@ let dashAlertExpand = { low:false, miss:false, sleep:false, first:false };
 function dashToggleAlert(key){ dashAlertExpand[key] = !dashAlertExpand[key]; renderDashboard(['alerts']); }
 function dashAlertPageGo(key,delta){ dashAlertPage[key] = (dashAlertPage[key]||1)+delta; renderDashboard(['alerts']); }
 function dashAlertPageSizeSet(key,value){ dashAlertPageSize[key] = parseInt(value,10)===50?50:20; dashAlertPage[key]=1; renderDashboard(['alerts']); }
-function dashToggleTrendTable(){ dashTrendTable = !dashTrendTable; renderDashboard(['trend']); }
+function dashToggleTrendTable(table = !dashTrendTable){
+  dashTrendTable = table;
+  renderDashTrend(dashLastData.trend,dashOwner==='all' ? '全部助教' : ownerName(dashOwner));
+}
+
+// 两种视图共用固定 30 天序列。无评分的日期保留次数，折线留空。
+function renderDashTrend(series,ownerLabel){
+  const host = document.getElementById('dash-trend');
+  document.getElementById('dash-trend-scope').textContent = '固定近 30 天 · ' + ownerLabel;
+  document.getElementById('dash-chart-view').setAttribute('aria-pressed',String(!dashTrendTable));
+  document.getElementById('dash-table-view').setAttribute('aria-pressed',String(dashTrendTable));
+  if(dashTrendTable){
+    host.innerHTML = '<div class="dash-table-wrap"><table class="dash-table" aria-label="近 30 天录入趋势"><thead><tr><th>日期</th><th>录入次数</th><th>平均正确率</th></tr></thead><tbody>' +
+      series.map(x=>'<tr><td>' + x.date + '</td><td>' + x.cnt + '</td><td>' + (x.avg===null?'—':x.avg+'%') + '</td></tr>').join('') +
+      '</tbody></table></div>';
+    return;
+  }
+  const max = Math.max(...series.map(x=>x.cnt));
+  if(!max){ host.innerHTML = '<p class="hint">近 30 天暂无录入。</p>'; return; }
+  const axis = Math.ceil(max/4)*4;
+  const ticks = (n,unit='')=>[4,3,2,1,0].map(i=>'<span>' + i*n/4 + unit + '</span>').join('');
+  host.innerHTML = '<div class="dash-plot"><div class="dash-axis" aria-hidden="true">' + ticks(axis) + '</div>' +
+    '<div class="dash-trend-bars">' + series.map((x,i)=>{
+      const label = esc(x.date + '，录入 ' + x.cnt + ' 次，平均正确率 ' + (x.avg===null?'无评分':x.avg+'%'));
+      const tick = i%6===0 || i===series.length-1 ? x.date.slice(5) : '';
+      return '<div class="dash-bar-col" tabindex="0" role="img" aria-label="' + label + '" title="' + label + '">' +
+        '<div class="dash-bar-track"><div class="dash-bar" style="height:' + (x.cnt/axis*100) + '%"></div></div>' +
+        '<div class="dash-bar-lbl">' + tick + '</div></div>';
+    }).join('') +
+    '<canvas aria-hidden="true" width="1800" height="240"></canvas></div>' +
+    '<div class="dash-axis" aria-hidden="true">' + ticks(100,'%') + '</div></div>' +
+    '<div class="dash-legend"><span>录入次数</span><span>平均正确率</span></div>';
+  const canvas = document.querySelector('#dash-trend canvas');
+  if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = ctx.fillStyle = '#392F2B';
+  const cx = i=>(i+.5)*canvas.width/series.length;
+  const cy = avg=>3+(100-avg)*(canvas.height-6)/100;
+  ctx.beginPath();
+  series.forEach(({avg},i)=>{
+    if(avg===null) return;
+    if(i && series[i-1].avg!==null) ctx.lineTo(cx(i),cy(avg));
+    else ctx.moveTo(cx(i),cy(avg));
+  });
+  ctx.stroke();
+  series.forEach(({avg},i)=>{
+    if(avg===null) return;
+    ctx.beginPath();
+    ctx.arc(cx(i),cy(avg),4,0,Math.PI*2);
+    ctx.fill();
+  });
+}
 function dashSubjectSearchSet(value){ dashSubjectQuery=value; dashSubjectPage=1; renderSubjectResults(); }
 function dashSubjectSortSet(value){ dashSubjectSort=value; dashSubjectPage=1; renderSubjectResults(); }
 function dashSubjectPageGo(delta){ dashSubjectPage+=delta; renderSubjectResults(); }
@@ -420,7 +460,7 @@ document.getElementById('dash-owner').addEventListener('change', function(){
 
 /* ================= 看板「有录入助教」明细弹窗（v1.5.7） =================
    点击全局概览卡弹出：范围内未录入的助教排前（红标「未录入」+ 最近录入日期或「从未」+ 沉默标记），
-   有录入的绿标 + 次数 + 最近日期；数据复用 computeDash 的 taRows，跟随当前时间范围/助教筛选 */
+   人数与明细均取全团队 taRows，仅随时间范围变化 */
 function openTaEntryModal(){
   const d = computeDash();
   const rows = (d.taRows || []).slice().sort((a,b)=> (a.recCnt===0?0:1)-(b.recCnt===0?0:1) || (b.recCnt-a.recCnt));
